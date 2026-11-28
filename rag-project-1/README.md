@@ -9,12 +9,14 @@
 - 向量模型：默认 Chroma 自带 all-MiniLM-L6-v2（ONNX，英文）；中文改用 BAAI/bge-small-zh-v1.5（sentence-transformers + CPU 版 torch，`--embedding bge-small-zh-v1.5`），见“实测结果”
 - 重排：BAAI/bge-reranker-base（CrossEncoder，278M 参数，~1.1GB），混合检索先取 Top-10 再重排到 Top-3；`/ask` 用 `mode=hybrid_rerank`，评测用 `evaluate.py --rerank`
 - 评测：自建评测集 + 自研命中率脚本（`app/evaluate.py`）；RAGAS 检索侧指标已接入（`app/ragas.py` + `app/ragas_eval.py`，不用 LLM），faithfulness / answer relevancy 待 LLM 生成答案后补
+- 生成：`app/generate.py`（OpenAI 兼容 `/chat/completions`，标准库 urllib，无新增依赖）+ `/ask` 的 `generate=true` 参数（默认 false，只检索）；只根据检索到的片段回答，带 `[doc_id:chunk_id]` 引用，资料外不编造；拒答题不进 LLM。配置只读 `.env`（`LLM_API_KEY / LLM_BASE_URL / LLM_MODEL`），未配置时 `generate=true` 返回引用 + “LLM 未配置”提示。实测：10 个新单测通过（假客户端，不调真实接口），全量 55 个单测通过；真接口未实测——需要 key 才能跑，见“下一步”第 4 条。
 - 部署：`docker-compose.yml`（本机无 Docker，未验证 compose 启动；本地先用 `uvicorn` 跑）
 
 ## 目录
 ```
 app/
-  main.py        # FastAPI：/health /ask /ingest；/ask 支持 mode=bm25/vector/hybrid/hybrid_rerank（默认 bm25）
+  main.py        # FastAPI：/health /ask /ingest；/ask 支持 mode=bm25/vector/hybrid/hybrid_rerank（默认 bm25），generate=true 时用 LLM 生成带引用答案
+  generate.py    # LLM 生成答案：OpenAI 兼容接口，只读 .env 配置，只根据检索片段回答（2026-11-28 新增）
   chunk.py       # Markdown 切分
   retrieval.py   # BM25 + Chroma 向量库 + RRF 混合 + 拒答门 + bge-reranker（Reranker 类，懒加载）
   ingest.py      # 读 data/docs/*.md，建索引到 data/index.json
@@ -35,6 +37,7 @@ tests/
   test_hybrid.py    # RRF 融合 + 向量召回 + 混合拒答单测
   test_rerank.py    # 重排排序 + 混合+重排 + 门在重排前生效（5 个，用替身模型，不加载真实模型）
   test_rewrite.py   # 上下文改写：补词、去重、代词不补、无 history 原样、改写翻转排序、/ask history 字段（9 个）
+  test_generate.py  # LLM 生成：提示词只用资料 + 带引用、未配置不调用、拒答题不进 LLM、/ask generate 开关（10 个，假客户端）
 ```
 
 ## 实测结果（2026-11-26，样例语料 7 篇文档 / 76 个 chunk，Top-3 命中）
@@ -152,7 +155,7 @@ BM25 从 20/20 掉到 18/20，不是门坏了——拒答仍是 4/4，掉的是 
 .venv/bin/python -m app.evaluate --qa eval/qa_100.jsonl --embedding bge-small-zh-v1.5 --out eval/results_100_rewrite_rerank.json --rewrite --rerank   # 100 条集，bge，改写 + 重排四组对比（CPU 上约 22 分钟）
 .venv/bin/python -m app.ragas_eval --out eval/results_ragas.json   # RAGAS 检索侧指标（CP/CR/MRR/Hit@k），不用 LLM；加 --rerank 补重排组（CPU 上约 40 分钟）
 .venv/bin/python -m app.evaluate --qa eval/qa_seed_20.jsonl --out eval/results.json   # 20 条集回归
-.venv/bin/python -m unittest discover -s tests -v   # 45 个单测
+.venv/bin/python -m unittest discover -s tests -v   # 55 个单测
 # 起服务：
 .venv/bin/uvicorn app.main:app --reload
 curl -X POST localhost:8000/ask -H 'Content-Type: application/json' \
@@ -169,7 +172,7 @@ curl -X POST localhost:8000/ask -H 'Content-Type: application/json' \
 1. 接入真实语料：把自己的 PDF / 网页放进 `data/docs/` 替换自写样例，评测题按真实文档重写期望答案。样例语料扩到 7 篇 / 76 chunk、评测集扩到 100 条已完成，但文档仍是自写的，数字是样例值。
 2. ~~接 bge-reranker，对比 Top-5 重排前后的命中率~~——已完成（见“实测结果”）：Top-1 87→89，Top-3 95→94，拒答 20/20 未变。下一步可试：把重排分也用作拒答的二次判定，或只对 Top-5 重排降成本。
 3. ~~接 RAGAS，测 faithfulness / answer_relevancy / context_recall，写进 README~~——检索侧已完成（见“RAGAS 检索侧评测”）：Context Precision / Context Recall / MRR / Hit@k 全是 ground truth 直算，不用 LLM。faithfulness / answer relevancy 仍待 LLM：要等 `/ask` 生成答案后才能打分。
-4. 接 LLM 生成答案（`.env` 配 `LLM_API_KEY`，见 `.env.example`），当前 `/ask` 只返回检索到的引用片段，不生成答案。
+4. 接 LLM 生成答案（`.env` 配 `LLM_API_KEY`，见 `.env.example`），当前 `/ask` 只返回检索到的引用片段，不生成答案。——代码已接好（2026-11-28）：`app/generate.py` + `/ask?generate=true`，默认仍只检索；只差一个能用的 key 做真接口实测。配好 `.env` 后跑 `curl -X POST localhost:8000/ask -H 'Content-Type: application/json' -d '{"question": "什么是 RAG？", "mode": "hybrid", "generate": true}'`，确认返回带引用的答案后，再补 faithfulness / answer relevancy 两项 RAGAS 指标。
 5. ~~多轮追问的上下文改写：multi-01、multi-02 这类省略式追问在语料放大后会漂到别的文档，下一步把对话历史拼进检索查询再测~~——已完成（见“实测结果”）：规则式补词，BM25 98→100/100，多轮 18→20/20，混合 Top-1 87→90/100，其他类零回归。
 
 ## 注意事项

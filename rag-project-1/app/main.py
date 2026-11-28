@@ -1,6 +1,7 @@
-"""FastAPI service. Retrieval only for now: /ask returns cited chunks,
-refuses when nothing relevant is found. LLM answer generation is TODO
-(see README) — no answer is invented when retrieval finds nothing.
+"""FastAPI service. Retrieval only by default: /ask returns cited chunks,
+refuses when nothing relevant is found. Pass ``generate=true`` (with the
+LLM configured in .env, see app.generate) to generate an answer from the
+retrieved passages; no answer is invented when retrieval finds nothing.
 
 Retrieval modes (query param `mode`, default "bm25" -- behaviour
 unchanged from before hybrid was added):
@@ -17,6 +18,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+from app.generate import LLMError, generate_answer
 from app.ingest import build_index
 from app.retrieval import BM25, HybridRetriever, VectorStore, gate_refuses, get_reranker, rewrite_query
 
@@ -59,6 +61,11 @@ class AskRequest(BaseModel):
     # retrieval (see app.retrieval.rewrite_query); omitted/empty behaves
     # exactly as before.
     history: list[str] = []
+    # When True, generate an answer from the retrieved passages with the
+    # LLM configured in .env (LLM_API_KEY / LLM_BASE_URL / LLM_MODEL).
+    # Default False: /ask stays retrieval-only, as before. Generation
+    # never runs on a refused question -- hits must exist first.
+    generate: bool = False
 
 
 @app.get("/health")
@@ -93,10 +100,25 @@ def ask(req: AskRequest):
         return {"answer": None, "refused": True,
                 "reason": "No relevant content found in the knowledge base.",
                 "citations": []}
-    return {"answer": None, "refused": False,
-            "note": "LLM generation not wired yet; retrieved passages below.",
-            "citations": [{"doc_id": d["doc_id"], "chunk_id": d["chunk_id"],
-                           "score": round(s, 3), "text": d["text"][:500]} for d, s in hits]}
+    citations = [{"doc_id": d["doc_id"], "chunk_id": d["chunk_id"],
+                  "score": round(s, 3), "text": d["text"][:500]} for d, s in hits]
+    if not req.generate:
+        return {"answer": None, "refused": False,
+                "note": "Retrieval only; pass generate=true with the LLM configured in .env to get an answer.",
+                "citations": citations}
+    passages = [{"doc_id": d["doc_id"], "chunk_id": d["chunk_id"], "text": d["text"]}
+                for d, _ in hits]
+    try:
+        answer = generate_answer(req.question, passages)
+    except LLMError as e:
+        return {"answer": None, "refused": False,
+                "note": f"LLM 调用失败：{e}（已返回引用，可重试）。",
+                "citations": citations}
+    if answer is None:
+        return {"answer": None, "refused": False,
+                "note": "LLM 未配置：在 .env 配好 LLM_API_KEY / LLM_BASE_URL / LLM_MODEL 后再传 generate=true。",
+                "citations": citations}
+    return {"answer": answer, "refused": False, "citations": citations}
 
 
 @app.post("/ingest")
