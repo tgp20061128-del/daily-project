@@ -3,8 +3,9 @@
 No LLM is involved anywhere here: relevance is decided by the eval
 set's ``expected_doc`` label, not by an LLM judge. That is exactly the
 part of RAGAS that can be done without an API key -- and the part that
-cannot (faithfulness, answer relevancy) is out of scope until /ask
-generates answers; see README "RAGAS 检索侧评测".
+cannot (faithfulness, answer relevancy) needs a judge; the pure
+formulas for those two live at the bottom of this module, and the
+judges (deterministic fake / real LLM) live in app/ragas_judge.py.
 
 Ground truth
 ------------
@@ -43,6 +44,9 @@ Refusal items (expected_doc == "") are NOT scored here: refusing is a
 gate decision, not a retrieval result. They are counted separately
 (refusal correct / total) by the evaluation driver.
 """
+
+import math
+import re
 
 TOP_K = 3
 
@@ -108,3 +112,76 @@ def hit_at_k(retrieved_doc_ids, expected_doc, k):
     if not expected_doc:
         return False
     return any(_is_relevant(d, expected_doc) for d in retrieved_doc_ids[:k])
+
+
+# ---------------------------------------------------------------------------
+# Answer-side RAGAS metrics (faithfulness, answer relevancy).
+#
+# These are pure functions over a judge's output, exactly like the
+# retrieval metrics above: they do not call any LLM and do not embed
+# anything. The judge itself (fake or LLM) lives in app/ragas_judge.py,
+# and score_answer() there wires judge + embeddings into these formulas.
+# ---------------------------------------------------------------------------
+
+_CITATION_RE = re.compile(r"\[[^\[\]]+:[^\[\]]+\]")
+_SENTENCE_SPLIT_RE = re.compile(r"[。！？；\n]+|[.!?;]\s+")
+
+
+def split_sentences(text):
+    """Split an answer into claim-sized sentences.
+
+    Splits on Chinese sentence terminators (。！？；) and newlines, plus
+    English . ! ? ; followed by space. Citation markers like
+    ``[01-rag-intro:chunk-1]`` are stripped first, so a sentence that
+    is only a citation does not become a claim. Empty pieces are
+    dropped. Deterministic, stdlib only -- the fake judge and the
+    echo client both reuse it.
+    """
+    if not text:
+        return []
+    cleaned = _CITATION_RE.sub(" ", text)
+    return [s.strip() for s in _SENTENCE_SPLIT_RE.split(cleaned) if s.strip()]
+
+
+def faithfulness(verdicts):
+    """RAGAS Faithfulness: supported claims / total claims.
+
+    ``verdicts`` is a list of bools, one per claim in the answer.
+    Returns None when there are no claims (empty answer) -- the caller
+    must exclude the item instead of scoring it 0.
+    """
+    if not verdicts:
+        return None
+    return sum(1 for v in verdicts if v) / len(verdicts)
+
+
+def cosine_similarity(a, b):
+    """Cosine similarity of two embedding vectors, in [-1, 1].
+
+    Returns 0.0 when either vector is all zeros (no direction to
+    compare). Computed with explicit norms, not a bare dot product:
+    the project's embeddings are not all L2-normalized (bge is,
+    Chroma's default ONNX model is not).
+    """
+    dot = sum(x * y for x, y in zip(a, b))
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(y * y for y in b))
+    if na == 0.0 or nb == 0.0:
+        return 0.0
+    # Plain float, not numpy float32: the default ONNX embedding returns
+    # float32 vectors, and a numpy scalar would break json.dumps when
+    # answer relevancy is written to the results file.
+    return float(dot / (na * nb))
+
+
+def answer_relevancy(similarities):
+    """RAGAS Answer Relevancy: mean cosine similarity of the questions
+    the judge generated from the answer against the original question.
+
+    ``similarities`` is one cosine value per generated question.
+    Returns None when no question was generated -- the caller must
+    exclude the item instead of scoring it 0.
+    """
+    if not similarities:
+        return None
+    return sum(similarities) / len(similarities)

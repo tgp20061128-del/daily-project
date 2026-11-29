@@ -20,7 +20,7 @@ from pydantic import BaseModel
 
 from app.generate import LLMError, generate_answer
 from app.ingest import build_index
-from app.retrieval import BM25, HybridRetriever, VectorStore, gate_refuses, get_reranker, rewrite_query
+from app.retrieval import BM25, DEFAULT_CANDIDATE_K, HybridRetriever, VectorStore, gate_refuses, get_reranker, rewrite_query
 
 CHROMA_DIR = Path(__file__).resolve().parent.parent / "data" / "chroma"
 
@@ -91,7 +91,7 @@ def ask(req: AskRequest):
         hits = get_hybrid().search(req.question, top_k=req.top_k, history=history)
     elif mode == "hybrid_rerank":
         hits = get_hybrid().search_with_rerank(
-            req.question, top_k=req.top_k, candidate_k=10, reranker=get_reranker(), history=history)
+            req.question, top_k=req.top_k, candidate_k=DEFAULT_CANDIDATE_K, reranker=get_reranker(), history=history)
     else:
         return {"answer": None, "refused": True,
                 "reason": f"Unknown retrieval mode: {req.mode!r} (expected bm25, vector, hybrid or hybrid_rerank).",

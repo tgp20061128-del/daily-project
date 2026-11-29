@@ -5,8 +5,10 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.ragas import (
+    answer_relevancy,
     context_precision,
     context_recall,
+    cosine_similarity,
     hit_at_k,
     max_recall_at_k,
     reciprocal_rank,
@@ -83,6 +85,30 @@ class TestMRRAndHit(unittest.TestCase):
         self.assertTrue(hit_at_k([X, R, X], R, 3))
         self.assertFalse(hit_at_k([X, X, X], R, 3))
         self.assertFalse(hit_at_k([], R, 3))
+
+
+class TestCosineSimilarity(unittest.TestCase):
+    def test_identical_vectors_are_one(self):
+        self.assertAlmostEqual(cosine_similarity([1.0, 0.0], [1.0, 0.0]), 1.0)
+
+    def test_orthogonal_vectors_are_zero(self):
+        self.assertAlmostEqual(cosine_similarity([1.0, 0.0], [0.0, 1.0]), 0.0)
+
+    def test_zero_vector_is_zero(self):
+        self.assertEqual(cosine_similarity([0.0, 0.0], [1.0, 0.0]), 0.0)
+
+    def test_float32_vectors_return_plain_float(self):
+        # The default ONNX embedding returns numpy float32 vectors; a
+        # numpy scalar leaking into the results would break json.dumps
+        # when answer relevancy is written to disk.
+        import numpy as np
+
+        a = np.array([1.0, 0.0], dtype=np.float32)
+        b = np.array([1.0, 1.0], dtype=np.float32)
+        sim = cosine_similarity(a, b)
+        self.assertIs(type(sim), float)
+        self.assertAlmostEqual(sim, 1 / (2 ** 0.5))
+        self.assertIs(type(answer_relevancy([sim])), float)
 
 
 if __name__ == "__main__":

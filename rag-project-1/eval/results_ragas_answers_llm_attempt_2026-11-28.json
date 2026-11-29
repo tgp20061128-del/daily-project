@@ -1,0 +1,127 @@
+{
+  "method": "RAGAS answer-side metrics at top_k=3: faithfulness (supported claims / total claims) and answer relevancy (mean cosine similarity between the original question and the questions the judge generates from the answer). Answers are generated per item from the retrieved passages.",
+  "qa_file": "/home/hatch/workspace/goals/daily-study-plan-and-paper-push/files/rag-project-1/eval/qa_100.jsonl",
+  "corpus": {
+    "docs": 7,
+    "chunks": 76,
+    "chunks_per_doc": {
+      "01-rag-intro.md": 2,
+      "02-rag-evaluation.md": 2,
+      "03-hybrid-retrieval.md": 15,
+      "04-embedding-rerank.md": 16,
+      "05-chunking-advanced.md": 14,
+      "06-deployment-cost.md": 13,
+      "07-hallucination-refusal.md": 14
+    }
+  },
+  "top_k": 3,
+  "embedding": "bge-small-zh-v1.5",
+  "judge": "llm",
+  "judge_label": "vault (custom.zhipu, glm-4.7-flash)",
+  "sample": {
+    "total": 100,
+    "scored_per_run": 80,
+    "refusal_excluded_per_run": 20
+  },
+  "definitions": {
+    "faithfulness": "RAGAS: supported claims / total claims in the generated answer, judged against the retrieved passages. None when the answer has no claims.",
+    "answer_relevancy": "RAGAS: mean cosine similarity between the original question and the questions the judge generates from the answer (bge-small-zh-v1.5 embeddings unless --embedding says otherwise). None when the judge generates no questions.",
+    "missed": "Non-refusal items whose retrieval returned nothing, so no answer exists to score.",
+    "errors": "Items excluded because an LLM call failed (generation or judging); recorded in details, never scored 0.",
+    "refusal_handling": "The 20 no_answer items are excluded from both denominators (refusing is a gate decision); refusal_correct/refusal_total are counted separately per mode.",
+    "fake_judge_warning": "With --judge fake, answers echo the passages and verdicts are lexical overlap, so faithfulness is expected near 1.0. That only proves the wiring; real numbers need --judge llm with a configured key."
+  },
+  "modes": {
+    "bm25": {
+      "judge": "llm",
+      "rewrite": false,
+      "n_scored": 0,
+      "missed": 0,
+      "errors": 15,
+      "refusal_correct": 4,
+      "refusal_total": 4,
+      "stopped_early": true,
+      "stop_reason": "stopped after 5 consecutive HTTP 429 (free-tier rate limit); rerun later",
+      "faithfulness": null,
+      "answer_relevancy": null,
+      "per_category": {},
+      "details": [
+        {
+          "id": "fact-01",
+          "category": "fact",
+          "error": "智谱接口连接失败：<urlopen error timed out>"
+        },
+        {
+          "id": "fact-02",
+          "category": "fact",
+          "error": "智谱接口连接失败：<urlopen error timed out>"
+        },
+        {
+          "id": "fact-03",
+          "category": "fact",
+          "error": "智谱接口连接失败：<urlopen error timed out>"
+        },
+        {
+          "id": "fact-04",
+          "category": "fact",
+          "error": "智谱接口连接失败：<urlopen error timed out>"
+        },
+        {
+          "id": "cross-01",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：<urlopen error timed out>"
+        },
+        {
+          "id": "cross-02",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：<urlopen error timed out>"
+        },
+        {
+          "id": "cross-03",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：<urlopen error timed out>"
+        },
+        {
+          "id": "cross-04",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：<urlopen error timed out>"
+        },
+        {
+          "id": "multi-01",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：<urlopen error timed out>"
+        },
+        {
+          "id": "multi-02",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：The read operation timed out"
+        },
+        {
+          "id": "multi-03",
+          "category": "multi_turn",
+          "error": "智谱接口返回 HTTP 429：{\"error\":{\"code\":\"1302\",\"message\":\"您的账户已达到速率限制，请您控制请求频率\"}}"
+        },
+        {
+          "id": "multi-04",
+          "category": "multi_turn",
+          "error": "智谱接口返回 HTTP 429：{\"error\":{\"code\":\"1302\",\"message\":\"您的账户已达到速率限制，请您控制请求频率\"}}"
+        },
+        {
+          "id": "format-01",
+          "category": "format_citation",
+          "error": "智谱接口返回 HTTP 429：{\"error\":{\"code\":\"1305\",\"message\":\"该模型当前访问量过大，请您稍后再试\"}}"
+        },
+        {
+          "id": "format-02",
+          "category": "format_citation",
+          "error": "智谱接口返回 HTTP 429：{\"error\":{\"code\":\"1302\",\"message\":\"您的账户已达到速率限制，请您控制请求频率\"}}"
+        },
+        {
+          "id": "format-03",
+          "category": "format_citation",
+          "error": "智谱接口返回 HTTP 429：{\"error\":{\"code\":\"1302\",\"message\":\"您的账户已达到速率限制，请您控制请求频率\"}}"
+        }
+      ]
+    }
+  }
+}

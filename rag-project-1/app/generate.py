@@ -78,7 +78,11 @@ class OpenAICompatibleClient:
                 "model": cfg.model,
                 "messages": messages,
                 "temperature": 0,
-                "max_tokens": 1024,
+                # 4096, not 1024: GLM-style thinking models spend output
+                # budget on reasoning tokens, and a 1024 cap can leave
+                # the answer body empty (seen in the 2026-11-28 true
+                # RAGAS run: 2 empty answers).
+                "max_tokens": 4096,
             }
         ).encode("utf-8")
         req = urllib.request.Request(
@@ -99,9 +103,16 @@ class OpenAICompatibleClient:
         except (urllib.error.URLError, TimeoutError) as e:
             raise LLMError(f"LLM 接口连接失败：{e}") from e
         try:
-            return body["choices"][0]["message"]["content"].strip()
+            content = body["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as e:
             raise LLMError("LLM 接口返回格式异常：缺少 choices[0].message.content。") from e
+        if content is None:
+            # Reasoning tokens can consume the whole output budget and
+            # leave content null; that is a failed generation, not a
+            # string to strip (None.strip() would crash the caller
+            # with AttributeError instead of LLMError).
+            raise LLMError("LLM 返回空答案：content 为空，可能是推理 token 占满了输出预算。")
+        return content.strip()
 
 
 def generate_answer(question, passages, client=None, config=None):
@@ -110,7 +121,11 @@ def generate_answer(question, passages, client=None, config=None):
     Returns ``None`` (without calling any LLM) when there are no
     passages or the LLM is not configured. Raises :class:`LLMError`
     when a configured LLM call fails, so the caller can fall back to
-    returning the citations with an error note.
+    returning the citations with an error note. An empty or blank
+    answer is also a failure, not an answer: it raises ``LLMError``
+    so the caller records it as an error instead of scoring an empty
+    string (the 2026-11-28 true RAGAS run counted 2 empty answers
+    as scored items with null metrics).
     """
     if not passages:
         return None
@@ -119,4 +134,7 @@ def generate_answer(question, passages, client=None, config=None):
         if not cfg.configured:
             return None
         client = OpenAICompatibleClient(cfg)
-    return client.chat(build_messages(question, passages))
+    answer = client.chat(build_messages(question, passages))
+    if answer is None or not str(answer).strip():
+        raise LLMError("LLM 返回空答案：可能是推理 token 占满了输出预算，请重试。")
+    return answer

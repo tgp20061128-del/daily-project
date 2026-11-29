@@ -68,6 +68,16 @@ class TestGenerateAnswer(unittest.TestCase):
         with self.assertRaises(LLMError):
             generate_answer("什么是 RAG？", PASSAGES, client=FailingClient())
 
+    def test_blank_answer_raises_llm_error_instead_of_returning_empty(self):
+        # Reasoning tokens can eat the output budget and leave the
+        # answer body blank; the caller must see an error, not "".
+        with self.assertRaises(LLMError):
+            generate_answer("什么是 RAG？", PASSAGES, client=FakeClient(answer="   "))
+
+    def test_none_answer_raises_llm_error(self):
+        with self.assertRaises(LLMError):
+            generate_answer("什么是 RAG？", PASSAGES, client=FakeClient(answer=None))
+
     def test_unconfigured_llm_returns_none_without_calling(self):
         env = {k: v for k, v in os.environ.items()
                if k not in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL")}

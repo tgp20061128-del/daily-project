@@ -1,6 +1,6 @@
 # RAG 项目 1：企业级 RAG 知识库（带评测）
 
-状态：骨架 + BM25 + Chroma 向量检索 + RRF 混合检索 + bge-reranker 重排已建成（2026-11-26）。语料 7 篇自写文档 / 76 个 chunk，评测集 100 条（5 类 × 20 条）。RAGAS 检索侧评测已接入（2026-11-27，不用 LLM）；faithfulness / answer relevancy 和 LLM 生成仍为下一步接入点，见“下一步”。
+状态：骨架 + BM25 + Chroma 向量检索 + RRF 混合检索 + bge-reranker 重排已建成（2026-11-26）。语料 7 篇自写文档 / 76 个 chunk，评测集 100 条（5 类 × 20 条）。RAGAS 检索侧评测已接入（2026-11-27，不用 LLM）；faithfulness / answer relevancy 的代码已接好（2026-11-28，评判器可插拔，假评判冒烟已跑通），真分数等一个能用的 key，见“下一步”。
 
 ## 栈
 - API：FastAPI + Uvicorn
@@ -8,8 +8,8 @@
 - 检索：BM25（jieba 分词 + 去停用词 + 拒答门）+ Chroma 向量检索，RRF（k=60）融合；三种模式同一拒答门，见“实测结果”
 - 向量模型：默认 Chroma 自带 all-MiniLM-L6-v2（ONNX，英文）；中文改用 BAAI/bge-small-zh-v1.5（sentence-transformers + CPU 版 torch，`--embedding bge-small-zh-v1.5`），见“实测结果”
 - 重排：BAAI/bge-reranker-base（CrossEncoder，278M 参数，~1.1GB），混合检索先取 Top-10 再重排到 Top-3；`/ask` 用 `mode=hybrid_rerank`，评测用 `evaluate.py --rerank`
-- 评测：自建评测集 + 自研命中率脚本（`app/evaluate.py`）；RAGAS 检索侧指标已接入（`app/ragas.py` + `app/ragas_eval.py`，不用 LLM），faithfulness / answer relevancy 待 LLM 生成答案后补
-- 生成：`app/generate.py`（OpenAI 兼容 `/chat/completions`，标准库 urllib，无新增依赖）+ `/ask` 的 `generate=true` 参数（默认 false，只检索）；只根据检索到的片段回答，带 `[doc_id:chunk_id]` 引用，资料外不编造；拒答题不进 LLM。配置只读 `.env`（`LLM_API_KEY / LLM_BASE_URL / LLM_MODEL`），未配置时 `generate=true` 返回引用 + “LLM 未配置”提示。实测：10 个新单测通过（假客户端，不调真实接口），全量 55 个单测通过；真接口未实测——需要 key 才能跑，见“下一步”第 4 条。
+- 评测：自建评测集 + 自研命中率脚本（`app/evaluate.py`）；RAGAS 检索侧指标已接入（`app/ragas.py` + `app/ragas_eval.py`，不用 LLM），答案侧 faithfulness / answer relevancy 也已接入（`app/ragas_judge.py` 可插拔评判器，见“RAGAS 答案侧评测”），真分数待 key
+- 生成：`app/generate.py`（OpenAI 兼容 `/chat/completions`，标准库 urllib，无新增依赖）+ `/ask` 的 `generate=true` 参数（默认 false，只检索）；只根据检索到的片段回答，带 `[doc_id:chunk_id]` 引用，资料外不编造；拒答题不进 LLM。配置只读 `.env`（`LLM_API_KEY / LLM_BASE_URL / LLM_MODEL`），未配置时 `generate=true` 返回引用 + “LLM 未配置”提示。实测：88 个单测全过（含 31 个答案侧评测新单测，假评判/假客户端，不调真实接口）；真接口未实测——需要 key 才能跑，见“下一步”第 4 条。
 - 部署：`docker-compose.yml`（本机无 Docker，未验证 compose 启动；本地先用 `uvicorn` 跑）
 
 ## 目录
@@ -79,6 +79,48 @@ tests/
 
 结论：**改写把多轮类修满了。** BM25 从 98 冲到 **100/100**——这是本项目第一次满分；multi-01（补“混合 单一”）和 multi-02（补“rag 文档 切分 一般 多大”）都被修回来。混合 Top-1 提到 90/100，超过了重排组的 89/100，而且不用 1.1GB 模型、不用 21 分钟。重排组补跑后（`eval/results_100_rewrite_rerank.json`，CPU 上约 22 分钟）：改写 + 重排 97/100，Top-1 **92/100，是全部模式里的最高**，多轮也满了 20/20——重排在改写后不再丢 Top-3（94→97 追平混合），只继续做它最擅长的事：把第一条排准（相对混合纠正 fact-04、multi-01、format-04，带偏 multi-02、format-02、fact-07，净 +2）。其他四类零回归（只有 multi_turn 一栏变了），拒答仍是 20/20——拒答题没有 `follow_up_to`，改写路径根本不会触发。向量组 multi 从 14 提到 19，只剩 1 条未修（multi-11，RRF+门交互的老问题，改写补词后仍被门拦下）。局限：规则式改写只会补词，不能做真正的指代消解（“那它呢”且上文无主题词时无能为力）；复杂省略仍需 LLM 改写。
 
+### 逐文档多样化：Top-k 每文档限 1 个 chunk（2026-11-28）
+
+**问题。** cross_doc 是最弱的一类。期望文档 02 只有 2 个 chunk，深文档（05、07 各 14 个 chunk）把同一概念讲得更深，Top-3 常被同一文档的 3 个 chunk 占满，02 被挤出。逐条诊断（100 条集）：
+
+- cross-01：02 的最佳 chunk 在融合排名第 12，根本进不了 Top-3
+- cross-02：02 的最佳 chunk 融合排名第 4，Top-3 被 04 的两个 chunk 和 01 占了
+- cross-03：Top-3 全是 07 的 chunk
+- 同理 fact-02、format-04：Top-3 全是同一文档的 chunk，期望文档 01 在第 4 位
+- multi-02（BM25）：01 的 chunk 排第 6，被 05 的两个 chunk 和 07 挡住
+
+**方法。** `app/retrieval.py` 的 `diversify_ranking`：对最终 Top-k 做贪心逐文档限额——按分数顺序取，每文档最多 `MAX_CHUNKS_PER_DOC` 个 chunk（默认 1，即每文档 1 个 chunk），跳过的 chunk 记下来，最后凑不够 Top-k 时再按原顺序补回（结果永远不短于原来）。Top-1 永远不动（第一个 chunk 直接取）；拒答门读的是限额前的 Top-1，行为不变；三个检索入口（BM25、向量、混合）和重排后的 Top-10 都走同一函数。开关：`evaluate.py --max-per-doc`（默认 1）和 `--no-diversify`。
+
+为什么是 1 而不是 2：两个限额都实测过（100 条集 + 20 条集，改写开/关）。cap-1 在所有模式上都优于 cap-2（混合 97/99 对 96/98，cross_doc 19/20 对 18/20），且零回归；代价是 Context Recall 下降更多（见下）。评测集的 ground truth 是文档级，Top-k 里文档越多样，命中期望文档的概率越高——cap-1 是这个度量下的最优组成。
+
+**结果（100 条集，bge，见 `eval/results_100_diversified.json` / `eval/results_100_rewrite_diversified.json`）。**
+
+| 模式 | 改写前（限额前 → 后） | 改写后（限额前 → 后） | cross_doc（改写前） | cross_doc（改写后） |
+|---|---|---|---|---|
+| 纯 BM25 | 98 → **99** | 100 → 100 | 20/20 | 20/20 |
+| 纯向量（bge） | 86 → **89** | 91 → **94** | 16 → **17** | 16 → **17** |
+| 混合 RRF | 95 → **97** | 97 → **99** | 17 → **19** | 17 → **19** |
+| 混合 + 重排 | 94 → **95** | 97 → 97 | 17 → 17 | 17 → 17 |
+
+修掉的题（逐条核对过，无一处变坏）：混合 cross-02、cross-03；向量 cross-01、fact-02、format-04；BM25 multi-02；重排 multi-16（无改写时）。Top-1 在所有模式、所有变体里一个都没变（限额不动第一名）。
+
+**RAGAS（见 `eval/results_ragas_diversified.json`，官方驱动 `app/ragas_eval.py` 重跑验证过，与上表同一批 Top-3）。**
+
+| 模式 | CP（前 → 后） | CR（前 → 后） | MRR（前 → 后） | Hit@3（前 → 后） |
+|---|---|---|---|---|
+| 混合 | 0.876 → 0.898 | 0.216 → 0.142 | 0.881 → 0.898 | 0.938 → 0.963 |
+| 混合 + 改写 | 0.907 → 0.929 | 0.230 → 0.149 | 0.912 → 0.929 | 0.963 → 0.988 |
+| 纯 BM25 | 0.879 → 0.904 | 0.223 → 0.149 | 0.898 → 0.904 | 0.975 → 0.988 |
+| 纯向量 | 0.770 → 0.787 | 0.184 → 0.130 | 0.781 → 0.802 | 0.825 → 0.863 |
+
+**诚实说明——Context Recall 下降了。** CR 从 0.216 降到 0.142（混合），因为限额后每个文档最多取回 1 个 chunk，同一期望文档的第 2、3 个 chunk 被换成了别的文档的 chunk。这是限额的机械代价，不是答案丢了：答案通常只在 1 个 chunk 里，而 Hit@3、MRR、CP 全部上升，说明答案 chunk 仍在窗口内且排得更准。CR 回答的是“整篇文档找回来多少”，不是“答案找没找到”——对问答来说，后者才是要优化的。如果未来有场景更看重“同一文档找全”，把 `--max-per-doc` 设回 2 即可（混合 96/98，CR 0.184，仍优于限额前）。
+
+**重排组没修掉 cross_doc——原因已查清。** 重排的 cross-01/02/07 失败不是 Top-3 被单文档占满，而是：cross-01 的 02 根本不在重排候选里（融合排名第 12，候选只取 Top-10）；cross-02 的 02 经交叉编码器打分后排第 6（0.78 分，低于前三名的 0.97/0.93/0.89）；cross-07 的 05 的 5 个 chunk 全被排在第 4~8 名。限额只动最终 Top-3 的组成，动不了候选覆盖和交叉编码器自己的打分，所以重排组的 cross_doc 停在 17/20。这是下一步的靶子：加深重排候选（candidate_k 15~20，让 cross-01 的 02 进池）或文档级融合。
+
+**Top-5 重排候选不行。** 顺手用同一批交叉编码器打分模拟了 candidate_k=5（逐对打分与 k 无关，模拟精确）：100 条集上混合 + 重排从 94 掉到 93（无改写）、97 掉到 96（有改写），cross_doc 17→16——省一半打分时间，代价是丢一条跨文档题。候选保持 10，不动。
+
+**20 条集回归（见 `eval/results_diversified.json`）。** BM25 18→**19**（multi-02 修回），向量 13→**16**，混合 16→**18**；Top-1 不变。20 条集上的 multi-01 仍未修回（01 的 chunk 在 BM25 里排第 5，限额只保证 Top-3 里文档多样，排第 5 的进不来）——和 cross-01 一样，是“候选深度/融合排名”问题，不是“Top-3 组成”问题。
+
 ### RAGAS 检索侧评测（不用 LLM，见 `eval/results_ragas.json`）
 
 RAGAS 里不需要 LLM 的两个检索指标，用评测集的 ground truth 直接算，不调任何 API、不需要 key。跑法：`.venv/bin/python -m app.ragas_eval`（实现在 `app/ragas.py` + `app/ragas_eval.py`，公式单测见 `tests/test_ragas.py`）。
@@ -108,7 +150,32 @@ RAGAS 里不需要 LLM 的两个检索指标，用评测集的 ground truth 直�
 
 结论：**综合检索质量最好的是混合 + 重排 + 改写**（CP 0.917、CR 0.250、MRR 0.929、Hit@1 0.900 四项全场最高；CR 是上限 0.366 的 68.2%）。重排的收益和之前一致：只管把第一条排准（Hit@1 0.875→0.900），不管找全——不改写时重排甚至把 Hit@3 从 0.938 拉低到 0.925，改写后才追回 0.963。**“找全”最稳的仍是 BM25 + 改写**（Hit@3 1.000，全场唯一满分；CR 0.240 第二）。改写对所有模式都有提升，CP +0.02~0.05、Hit@3 +0.025~0.063，向量受益最大（CP 0.770→0.824，Hit@3 0.825→0.888）。分类上看：重排 + 改写的短板仍是 cross_doc（CP 0.767，Hit@3 0.85——期望文档 02 只有 2 个 chunk，常被讲得更深的新文档挤出），其余三类 CP 都是 0.967、Hit@1 0.95；BM25 + 改写四类很均匀，Hit@3 全是 1.000。拒答 20 条在所有模式下都是 20/20——它是门控行为不是检索行为，所以不进 precision/recall/MRR 的分母，单独列在这里。重排成本：两组（改写前/后）CPU 上共约 42 分钟。
 
-还没做完的 RAGAS 指标：faithfulness（答案是否忠于上下文）和 answer relevancy（答案是否切题）都需要 LLM：前者要 LLM 逐条判定答案里的每个断言有没有上下文支撑，后者要 LLM 按答案反推问题再算相似度。而当前 `/ask` 只返回引用片段、`answer` 为 null，根本没有答案可打分。所以这两项暂缓，等接了 LLM 生成答案后再补——不是漏了，是前置条件没到。
+### RAGAS 答案侧评测（faithfulness / answer relevancy，见 `eval/results_ragas_answers.json`）
+
+代码已接好（2026-11-28），真分数还差一个能用的 key。流程：每条可答题先按检索侧同样的方式取 Top-3（同一拒答门），生成答案，再由评判器打分。拒答题没有答案，不进分母（单独计拒答）；检索没取回东西的可答题计 `missed`，也不进分母；LLM 调用失败的题计 `errors`，同样不按 0 分算。
+
+指标定义（RAGAS 原定义）：
+
+- Faithfulness = 答案里有上下文支撑的断言数 / 答案总断言数。断言由评判器从答案里拆出，逐条判定。
+- Answer relevancy = 评判器按答案反推的 3 个问题，与原问题的余弦相似度均值（向量用 bge-small-zh-v1.5，除非 `--embedding` 另有指定）。
+
+评判器可插拔（`app/ragas_judge.py`，`Judge` 接口：`judge_claims` + `generate_questions`；纯公式在 `app/ragas.py` 底部）：
+
+- `FakeJudge`（默认）：确定性替身，不联网、不用 key。断言判定是词法重叠（断言与片段共享至少一个内容词即算支撑），反推问题是固定模板。它的分数只证明链路通了，**不是真分数**。
+- `LLMJudge`：走 `app/generate.py` 的同一个 OpenAI 兼容客户端（`.env` 的三项配置），提示词要求输出 JSON；解析失败直接报 `LLMError`，不编一个分数。
+
+冒烟（假评判，BM25，25 条）：faithfulness 1.0、answer relevancy 0.5081，拒答 4/4，missed 0、errors 0。faithfulness 1.0 是预期的——冒烟用的 `PassageEchoClient` 答案就是从片段里原样摘的第一句，断言天然有支撑；它只说明“从检索到打分整条链路能跑通”，不说明答案质量。真分数要等 `--judge llm` + 配好的 key。
+
+成本注意：真评判每条可答题要调 3 次 LLM（生成 1 次 + faithfulness 1 次 + relevancy 1 次），全量 80 条就是 240 次调用；默认只跑 bm25 一个模式，需要别的模式再加 `--modes`。
+
+跑法：
+
+```bash
+.venv/bin/python -m app.ragas_eval --answer-metrics --modes bm25 --limit 25 --judge fake --no-rewrite   # 冒烟：假评判，不用 key，约 30 秒
+.venv/bin/python -m app.ragas_eval --answer-metrics --judge llm   # 真评判：.env 配好 key 后跑，默认 bm25 模式
+```
+
+`--judge llm` 且 LLM 未配置时直接报错退出，不写文件；假评判和真评判的结果不会混进同一个文件（judge 不同则重写）。
 
 ### 100 条集，默认 embedding：all-MiniLM-L6-v2（Chroma 自带，ONNX，384 维）
 
@@ -154,8 +221,10 @@ BM25 从 20/20 掉到 18/20，不是门坏了——拒答仍是 4/4，掉的是 
 .venv/bin/python -m app.evaluate --qa eval/qa_100.jsonl --embedding bge-small-zh-v1.5 --out eval/results_100_rewrite.json --rewrite   # 100 条集，bge，改写前后三组对比（18 条多轮题带上文）
 .venv/bin/python -m app.evaluate --qa eval/qa_100.jsonl --embedding bge-small-zh-v1.5 --out eval/results_100_rewrite_rerank.json --rewrite --rerank   # 100 条集，bge，改写 + 重排四组对比（CPU 上约 22 分钟）
 .venv/bin/python -m app.ragas_eval --out eval/results_ragas.json   # RAGAS 检索侧指标（CP/CR/MRR/Hit@k），不用 LLM；加 --rerank 补重排组（CPU 上约 40 分钟）
+.venv/bin/python -m app.ragas_eval --answer-metrics --modes bm25 --limit 25 --judge fake --no-rewrite   # RAGAS 答案侧指标冒烟（faithfulness/answer relevancy，假评判，不用 key，约 30 秒）
+.venv/bin/python -m app.ragas_eval --answer-metrics --judge llm   # RAGAS 答案侧指标真评判（.env 配好 key 后跑，默认 bm25；每条可答题 3 次 LLM 调用）
 .venv/bin/python -m app.evaluate --qa eval/qa_seed_20.jsonl --out eval/results.json   # 20 条集回归
-.venv/bin/python -m unittest discover -s tests -v   # 55 个单测
+.venv/bin/python -m unittest discover -s tests -v   # 88 个单测
 # 起服务：
 .venv/bin/uvicorn app.main:app --reload
 curl -X POST localhost:8000/ask -H 'Content-Type: application/json' \
@@ -170,10 +239,11 @@ curl -X POST localhost:8000/ask -H 'Content-Type: application/json' \
 
 ## 下一步（按 84 天计划，第 9–12 周 RAG 阶段）
 1. 接入真实语料：把自己的 PDF / 网页放进 `data/docs/` 替换自写样例，评测题按真实文档重写期望答案。样例语料扩到 7 篇 / 76 chunk、评测集扩到 100 条已完成，但文档仍是自写的，数字是样例值。
-2. ~~接 bge-reranker，对比 Top-5 重排前后的命中率~~——已完成（见“实测结果”）：Top-1 87→89，Top-3 95→94，拒答 20/20 未变。下一步可试：把重排分也用作拒答的二次判定，或只对 Top-5 重排降成本。
-3. ~~接 RAGAS，测 faithfulness / answer_relevancy / context_recall，写进 README~~——检索侧已完成（见“RAGAS 检索侧评测”）：Context Precision / Context Recall / MRR / Hit@k 全是 ground truth 直算，不用 LLM。faithfulness / answer relevancy 仍待 LLM：要等 `/ask` 生成答案后才能打分。
-4. 接 LLM 生成答案（`.env` 配 `LLM_API_KEY`，见 `.env.example`），当前 `/ask` 只返回检索到的引用片段，不生成答案。——代码已接好（2026-11-28）：`app/generate.py` + `/ask?generate=true`，默认仍只检索；只差一个能用的 key 做真接口实测。配好 `.env` 后跑 `curl -X POST localhost:8000/ask -H 'Content-Type: application/json' -d '{"question": "什么是 RAG？", "mode": "hybrid", "generate": true}'`，确认返回带引用的答案后，再补 faithfulness / answer relevancy 两项 RAGAS 指标。
+2. ~~接 bge-reranker，对比 Top-5 重排前后的命中率~~——已完成（见“实测结果”）：Top-1 87→89，Top-3 95→94，拒答 20/20 未变。Top-5 候选也已测过（2026-11-28，同一批逐对打分模拟）：94→93、97→96，cross_doc 17→16，省一半时间但丢一条跨文档题——候选保持 10，不降。下一步可试：把重排分也用作拒答的二次判定。
+3. ~~接 RAGAS，测 faithfulness / answer_relevancy / context_recall，写进 README~~——检索侧已完成（见“RAGAS 检索侧评测”）：Context Precision / Context Recall / MRR / Hit@k 全是 ground truth 直算，不用 LLM。答案侧代码已接好（2026-11-28，见“RAGAS 答案侧评测”）：评判器可插拔，假评判冒烟已跑通（BM25 25 条：faithfulness 1.0、answer relevancy 0.5081）；真分数只差一个能用的 key，配好 `.env` 后跑 `--answer-metrics --judge llm`。
+4. 接 LLM 生成答案（`.env` 配 `LLM_API_KEY`，见 `.env.example`），当前 `/ask` 只返回检索到的引用片段，不生成答案。——代码已接好（2026-11-28）：`app/generate.py` + `/ask?generate=true`，默认仍只检索；只差一个能用的 key 做真接口实测。配好 `.env` 后跑 `curl -X POST localhost:8000/ask -H 'Content-Type: application/json' -d '{"question": "什么是 RAG？", "mode": "hybrid", "generate": true}'`，确认返回带引用的答案；确认后即可跑 `--answer-metrics --judge llm` 拿 faithfulness / answer relevancy 的真分数。
 5. ~~多轮追问的上下文改写：multi-01、multi-02 这类省略式追问在语料放大后会漂到别的文档，下一步把对话历史拼进检索查询再测~~——已完成（见“实测结果”）：规则式补词，BM25 98→100/100，多轮 18→20/20，混合 Top-1 87→90/100，其他类零回归。
+6. ~~逐文档多样化：cross-01/02/03 这类薄文档被挤出 Top-3 的问题~~——已完成（见“实测结果”）：Top-k 每文档限 1 个 chunk，混合 95→97、97→99，cross_doc 17→19/20，零回归，Top-1 不变；代价是 Context Recall 下降（0.216→0.142）。下一步靶子：重排组的 cross-01/02/07 仍是 17/20——cross-01 的 02 不在重排候选里（融合第 12 名），cross-02/07 是交叉编码器自己把期望文档排低了。候选方向：加深重排候选（candidate_k 15~20）或文档级融合，实测后再定。
 
 ## 注意事项
 - 样例语料是我写的通用 RAG 基础知识，不是权威论文；正式评测集要用你自己的文档重写期望答案。

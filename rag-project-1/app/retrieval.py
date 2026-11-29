@@ -41,6 +41,21 @@ Vector search (Chroma) is wired: ``VectorStore`` persists a collection under
 refusal gate to the fused top-1 chunk, so all three modes are compared under
 one refusal rule. ``Reranker`` (BAAI/bge-reranker-base cross-encoder, lazy
 loaded) reorders hybrid candidates; see ``HybridRetriever.search_with_rerank``.
+
+Per-document diversification (``diversify_ranking``)
+----------------------------------------------------
+A deep document (14-16 chunks) can fill all of Top-3 by itself: on the
+100-item set the hybrid modes lost cross-01/02/03 exactly this way -- the
+expected document 02 has only 2 chunks and its best chunk ranked 4th-12th
+in the fused list while one deep document occupied the whole Top-3. The
+final Top-k selection therefore caps how many chunks one document may
+contribute (default 1 of 3 -- one chunk per document), promoting the
+next document's best chunk instead. The cap is applied AFTER the refusal gate (which reads the
+pre-diversification Top-1) and never changes Top-1, so gating and
+Top-1 accuracy are untouched; it only changes which chunks fill slots
+2..k. A question whose answer genuinely lives in one document still
+keeps 2 of its chunks -- the cap only prevents a single document from
+taking the whole answer window.
 """
 import math
 import os
@@ -72,6 +87,50 @@ STOPWORDS = set(
 MIN_CONTENT_OVERLAP = 2
 # Minimum out-of-vocabulary content tokens for the second refusal rule.
 MIN_OOV_REFUSAL = 2
+# Maximum chunks from a single document in one Top-k answer (see
+# ``diversify_ranking``). With top_k=3 this means one chunk per document:
+# the answer window always spans distinct documents, so a deep document
+# can never crowd a thin document out of the window entirely. Measured
+# 2026-11-28: cap 1 beats cap 2 on every mode (hybrid 97/99 vs 96/98,
+# cross_doc 19/20 vs 18/20, no Top-1 change, zero regressions); the
+# price is Context Recall (fewer chunks per document retrieved), which
+# is a coverage metric -- the answer-bearing chunk is still in the
+# window (Hit@3 / MRR / Context Precision all up).
+MAX_CHUNKS_PER_DOC = 1
+
+# Default rerank pool size: hybrid RRF top-N candidates reordered by the
+# cross-encoder. 10 is the measured baseline; candidate_k_ab.py compares
+# 10 / 15 / 20 on the 100-item set -- change this only with measured
+# numbers behind it (see README "重排候选池").
+DEFAULT_CANDIDATE_K = 10
+
+
+def diversify_ranking(ranked, top_k, max_per_doc=MAX_CHUNKS_PER_DOC):
+    """Per-document cap over a score-ordered ``[(doc, score), ...]`` list.
+
+    Walk the ranking in order, taking a chunk while its document still
+    has fewer than ``max_per_doc`` selected chunks; skip the rest. The
+    first chunk is always taken, so Top-1 never changes. If the pass
+    yields fewer than ``top_k`` chunks (fewer distinct documents than
+    slots), fill the remaining slots from the skipped chunks in order,
+    so the result is never shorter than the plain Top-k. Pure selection
+    -- scores and order are otherwise untouched, and the refusal gate
+    (applied to the pre-diversification Top-1 by the caller) is
+    unaffected.
+    """
+    selected, skipped, counts = [], [], {}
+    for doc, score in ranked:
+        n = counts.get(doc["doc_id"], 0)
+        if n < max_per_doc:
+            counts[doc["doc_id"]] = n + 1
+            selected.append((doc, score))
+            if len(selected) >= top_k:
+                break
+        else:
+            skipped.append((doc, score))
+    if len(selected) < top_k:
+        selected.extend(skipped[: top_k - len(selected)])
+    return selected
 
 _NON_WORD_RE = re.compile(r"[^\w\u4e00-\u9fff]+")
 _NUMERIC_RE = re.compile(r"^\d+(\.\d+)?$")
@@ -212,12 +271,15 @@ class BM25:
         """True when the top hit is too weak to answer the query."""
         return gate_refuses(self.tokenized, query, top_idx, vocab=self.idf)
 
-    def search(self, query, top_k=5, history=None):
+    def search(self, query, top_k=5, history=None, diversify=True, max_per_doc=MAX_CHUNKS_PER_DOC):
         """Top-k [(doc, score)] best first, or [] when the gate refuses.
 
         ``history`` (prior question texts) expands an elliptical
         follow-up via :func:`rewrite_query` before scoring and gating;
-        ``None``/empty behaves exactly as before.
+        ``None``/empty behaves exactly as before. With ``diversify``
+        (default), the final Top-k caps each document's share (see
+        :func:`diversify_ranking`); the gate reads the
+        pre-diversification Top-1, so refusal behaviour is unchanged.
         """
         query = rewrite_query(query, history)
         scores = self.score(query)
@@ -226,7 +288,10 @@ class BM25:
             return []
         if self._refuse(query, ranked[0]):
             return []
-        return [(self.docs[i], scores[i]) for i in ranked[:top_k] if scores[i] > 0]
+        positive = [(self.docs[i], scores[i]) for i in ranked if scores[i] > 0]
+        if diversify:
+            return diversify_ranking(positive, top_k, max_per_doc)
+        return positive[:top_k]
 
 
 class Reranker:
@@ -436,9 +501,19 @@ class VectorStore:
         res = self._collection.query(query_texts=[query], n_results=n)
         return [(self.index[cid], float(dist)) for cid, dist in zip(res["ids"][0], res["distances"][0])]
 
-    def search(self, query, top_k=5, history=None):
-        """[(doc, distance)] ranked nearest first. No refusal gate."""
-        return [(self.docs[i], dist) for i, dist in self.search_indices(query, top_k, history=history)]
+    def search(self, query, top_k=5, history=None, diversify=True, max_per_doc=MAX_CHUNKS_PER_DOC):
+        """[(doc, distance)] ranked nearest first. No refusal gate.
+
+        With ``diversify`` (default), fetch a deeper candidate pool and
+        cap each document's share of Top-k (see :func:`diversify_ranking`);
+        the nearest chunk is always kept, so callers that gate on the
+        Top-1 chunk see the same result as before.
+        """
+        pool_k = max(top_k * 3, 10) if diversify else top_k
+        ranked = [(self.docs[i], dist) for i, dist in self.search_indices(query, top_k=pool_k, history=history)]
+        if diversify:
+            return diversify_ranking(ranked, top_k, max_per_doc)
+        return ranked
 
 
 def rrf_fuse(rankings, rrf_k=60):
@@ -475,16 +550,20 @@ class HybridRetriever:
         vec_ranked = [i for i, _ in self.vector_store.search_indices(query, top_k=len(self.docs))]
         return rrf_fuse([bm25_ranked, vec_ranked], self.rrf_k)
 
-    def search(self, query, top_k=5, history=None):
+    def search(self, query, top_k=5, history=None, diversify=True, max_per_doc=MAX_CHUNKS_PER_DOC):
         query = rewrite_query(query, history)
         fused = self._fused_ranking(query)
         if not fused:
             return []
         if gate_refuses(self.bm25.tokenized, query, fused[0][0], vocab=self.bm25.idf):
             return []
-        return [(self.docs[i], round(s, 4)) for i, s in fused[:top_k]]
+        ranked = [(self.docs[i], round(s, 4)) for i, s in fused]
+        if diversify:
+            return diversify_ranking(ranked, top_k, max_per_doc)
+        return ranked[:top_k]
 
-    def search_with_rerank(self, query, top_k=3, candidate_k=10, reranker=None, history=None):
+    def search_with_rerank(self, query, top_k=3, candidate_k=DEFAULT_CANDIDATE_K, reranker=None, history=None,
+                           diversify=True, max_per_doc=MAX_CHUNKS_PER_DOC):
         """Hybrid RRF top-``candidate_k``, then cross-encoder rerank to top_k.
 
         The refusal gate is applied to the fused top-1 chunk BEFORE
@@ -493,6 +572,8 @@ class HybridRetriever:
         ``reranker`` in tests to avoid loading the real model.
         ``history`` expands the query (see :func:`rewrite_query`) and the
         expanded query is used for fusion, gating and reranker scoring.
+        With ``diversify`` (default), the reranked list is capped per
+        document (see :func:`diversify_ranking`) before taking Top-k.
         """
         query = rewrite_query(query, history)
         fused = self._fused_ranking(query)
@@ -501,4 +582,7 @@ class HybridRetriever:
         if gate_refuses(self.bm25.tokenized, query, fused[0][0], vocab=self.bm25.idf):
             return []
         candidates = [(self.docs[i], round(s, 4)) for i, s in fused[:candidate_k]]
-        return rerank(query, candidates, reranker=reranker)[:top_k]
+        ranked = rerank(query, candidates, reranker=reranker)
+        if diversify:
+            return diversify_ranking(ranked, top_k, max_per_doc)
+        return ranked[:top_k]

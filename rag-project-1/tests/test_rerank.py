@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.retrieval import BM25, HybridRetriever, VectorStore, rerank
+from app.retrieval import BM25, DEFAULT_CANDIDATE_K, HybridRetriever, VectorStore, rerank
 
 
 class FakeReranker:
@@ -78,6 +78,47 @@ class TestHybridRerank(unittest.TestCase):
         hits = self.hybrid.search_with_rerank(
             "什么是 RAG 检索增强生成", top_k=1, candidate_k=2, reranker=FakeReranker())
         self.assertEqual(len(hits), 1)
+
+
+class RecordingReranker:
+    """Records how many candidates it received; returns them unchanged."""
+
+    def __init__(self):
+        self.seen = []
+
+    def rerank(self, query, candidates):
+        self.seen.append(len(candidates))
+        return list(candidates)
+
+
+class TestCandidateKDefault(unittest.TestCase):
+    """search_with_rerank pools DEFAULT_CANDIDATE_K candidates unless told otherwise."""
+
+    DOCS = [
+        {"doc_id": f"d{i}.md", "chunk_id": f"d{i}.md#0",
+         "text": f"苹果 水果 品种{i} 种植 产地 甜度 采摘"}
+        for i in range(12)
+    ]
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.store = VectorStore(self.DOCS, Path(self._tmp.name) / "chroma")
+        self.bm25 = BM25(self.DOCS)
+        self.hybrid = HybridRetriever(self.bm25, self.store, self.DOCS)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_default_pool_size(self):
+        rec = RecordingReranker()
+        hits = self.hybrid.search_with_rerank("苹果", top_k=3, reranker=rec)
+        self.assertEqual(len(hits), 3)
+        self.assertEqual(rec.seen, [DEFAULT_CANDIDATE_K])
+
+    def test_explicit_candidate_k(self):
+        rec = RecordingReranker()
+        self.hybrid.search_with_rerank("苹果", top_k=3, candidate_k=5, reranker=rec)
+        self.assertEqual(rec.seen, [5])
 
 
 if __name__ == "__main__":

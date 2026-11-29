@@ -34,6 +34,7 @@ from pathlib import Path
 from app.ingest import build_index
 from app.retrieval import (
     BM25,
+    DEFAULT_CANDIDATE_K,
     HybridRetriever,
     VectorStore,
     default_embedding_function,
@@ -151,7 +152,8 @@ def _embedding_info(embedding_name):
     }
 
 
-def run(embedding="default", out_path=RESULTS_PATH, qa_path=QA_PATH, rerank=False, rewrite=False):
+def run(embedding="default", out_path=RESULTS_PATH, qa_path=QA_PATH, rerank=False, rewrite=False,
+        diversify=True, max_per_doc=2, candidate_k=DEFAULT_CANDIDATE_K):
     items = _load_items(qa_path)
     by_id = {it["id"]: it for it in items}
     n_history = sum(1 for it in items if _history_for(it, by_id, rewrite))
@@ -163,7 +165,8 @@ def run(embedding="default", out_path=RESULTS_PATH, qa_path=QA_PATH, rerank=Fals
     reranker = get_reranker() if rerank else None
 
     def vector_search(question, history=None):
-        ranked = vector_store.search(question, top_k=TOP_K, history=history)
+        ranked = vector_store.search(question, top_k=TOP_K, history=history,
+                                     diversify=diversify, max_per_doc=max_per_doc)
         if not ranked:
             return []
         top_idx = vector_store.index[ranked[0][0]["chunk_id"]]
@@ -173,19 +176,23 @@ def run(embedding="default", out_path=RESULTS_PATH, qa_path=QA_PATH, rerank=Fals
 
     vec_label = "all-MiniLM-L6-v2" if embedding == "default" else embedding
     rw_suffix = " + query rewrite from follow_up_to history" if rewrite else ""
+    div_suffix = "" if diversify else " + NO per-doc diversification"
     comparison = {
-        "bm25": {"method": "BM25 (jieba) + min-2-content-overlap refusal gate, top_k=3" + rw_suffix,
-                 **_run_mode(lambda q, h: bm25.search(q, top_k=TOP_K, history=h), items, by_id, rewrite)},
-        "vector": {"method": f"Chroma vector ({vec_label}) + same refusal gate, top_k=3" + rw_suffix,
+        "bm25": {"method": "BM25 (jieba) + min-2-content-overlap refusal gate, top_k=3" + rw_suffix + div_suffix,
+                 **_run_mode(lambda q, h: bm25.search(q, top_k=TOP_K, history=h,
+                                                      diversify=diversify, max_per_doc=max_per_doc), items, by_id, rewrite)},
+        "vector": {"method": f"Chroma vector ({vec_label}) + same refusal gate, top_k=3" + rw_suffix + div_suffix,
                    **_run_mode(vector_search, items, by_id, rewrite)},
-        "hybrid": {"method": f"BM25 + vector ({vec_label}), RRF k=60 + same refusal gate, top_k=3" + rw_suffix,
-                   **_run_mode(lambda q, h: hybrid.search(q, top_k=TOP_K, history=h), items, by_id, rewrite)},
+        "hybrid": {"method": f"BM25 + vector ({vec_label}), RRF k=60 + same refusal gate, top_k=3" + rw_suffix + div_suffix,
+                   **_run_mode(lambda q, h: hybrid.search(q, top_k=TOP_K, history=h,
+                                                          diversify=diversify, max_per_doc=max_per_doc), items, by_id, rewrite)},
     }
     if rerank:
         comparison["hybrid_rerank"] = {
-            "method": (f"BM25 + vector ({vec_label}), RRF k=60, top-10 candidates reranked "
-                       "by BAAI/bge-reranker-base to top_k=3, same refusal gate" + rw_suffix),
-            **_run_mode(lambda q, h: hybrid.search_with_rerank(q, top_k=TOP_K, candidate_k=10, reranker=reranker, history=h), items, by_id, rewrite),
+            "method": (f"BM25 + vector ({vec_label}), RRF k=60, top-{candidate_k} candidates reranked "
+                       "by BAAI/bge-reranker-base to top_k=3, same refusal gate" + rw_suffix + div_suffix),
+            **_run_mode(lambda q, h: hybrid.search_with_rerank(q, top_k=TOP_K, candidate_k=candidate_k, reranker=reranker, history=h,
+                                                               diversify=diversify, max_per_doc=max_per_doc), items, by_id, rewrite),
         }
     bm25_run = comparison["bm25"]
     results = {
@@ -224,5 +231,16 @@ if __name__ == "__main__":
     parser.add_argument("--rewrite", action="store_true",
                         help="expand multi_turn questions with content words from their "
                              "follow_up_to history before retrieval")
+    parser.add_argument("--no-diversify", action="store_true",
+                        help="disable the per-document cap in Top-k selection "
+                             "(baseline: one document may fill all of Top-3)")
+    parser.add_argument("--max-per-doc", type=int, default=1,
+                        help="max chunks from one document in a Top-k answer "
+                             "(default 1; 2 keeps two chunks from the top document)")
+    parser.add_argument("--candidate-k", type=int, default=DEFAULT_CANDIDATE_K,
+                        help="rerank pool size: hybrid RRF top-N candidates "
+                             "reordered by the cross-encoder (default 10)")
     args = parser.parse_args()
-    run(embedding=args.embedding, out_path=Path(args.out), qa_path=Path(args.qa), rerank=args.rerank, rewrite=args.rewrite)
+    run(embedding=args.embedding, out_path=Path(args.out), qa_path=Path(args.qa), rerank=args.rerank,
+        rewrite=args.rewrite, diversify=not args.no_diversify, max_per_doc=args.max_per_doc,
+        candidate_k=args.candidate_k)
