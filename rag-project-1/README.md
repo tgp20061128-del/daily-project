@@ -1,6 +1,6 @@
 # RAG 项目 1：企业级 RAG 知识库（带评测）
 
-状态：骨架 + BM25 + Chroma 向量检索 + RRF 混合检索 + bge-reranker 重排已建成（2026-11-26）。语料 7 篇自写文档 / 76 个 chunk，评测集 100 条（5 类 × 20 条）。RAGAS 检索侧评测已接入（2026-11-27，不用 LLM）；faithfulness / answer relevancy 的代码已接好（2026-11-28，评判器可插拔，假评判冒烟已跑通），真分数等一个能用的 key，见“下一步”。
+状态：骨架 + BM25 + Chroma 向量检索 + RRF 混合检索 + bge-reranker 重排已建成（2026-11-26）。语料 7 篇自写文档 / 76 个 chunk，评测集 100 条（5 类 × 20 条）。RAGAS 检索侧评测已接入（2026-11-27，不用 LLM）；faithfulness / answer relevancy 的代码已接好（2026-11-28，评判器可插拔，假评判冒烟已跑通），真分数已拿到第一批（2026-11-30–12-01，智谱 + Groq，见“RAGAS 答案侧评测”），但都没跑全，堵点是接口每次调用随机断连。
 
 ## 栈
 - API：FastAPI + Uvicorn
@@ -152,7 +152,7 @@ RAGAS 里不需要 LLM 的两个检索指标，用评测集的 ground truth 直�
 
 ### RAGAS 答案侧评测（faithfulness / answer relevancy，见 `eval/results_ragas_answers.json`）
 
-代码已接好（2026-11-28），真分数还差一个能用的 key。流程：每条可答题先按检索侧同样的方式取 Top-3（同一拒答门），生成答案，再由评判器打分。拒答题没有答案，不进分母（单独计拒答）；检索没取回东西的可答题计 `missed`，也不进分母；LLM 调用失败的题计 `errors`，同样不按 0 分算。
+代码已接好（2026-11-28），真分数已拿到第一批（2026-11-30–12-01，见下表），但都没跑全。流程：每条可答题先按检索侧同样的方式取 Top-3（同一拒答门），生成答案，再由评判器打分。拒答题没有答案，不进分母（单独计拒答）；检索没取回东西的可答题计 `missed`，也不进分母；LLM 调用失败的题计 `errors`，同样不按 0 分算。
 
 指标定义（RAGAS 原定义）：
 
@@ -164,7 +164,23 @@ RAGAS 里不需要 LLM 的两个检索指标，用评测集的 ground truth 直�
 - `FakeJudge`（默认）：确定性替身，不联网、不用 key。断言判定是词法重叠（断言与片段共享至少一个内容词即算支撑），反推问题是固定模板。它的分数只证明链路通了，**不是真分数**。
 - `LLMJudge`：走 `app/generate.py` 的同一个 OpenAI 兼容客户端（`.env` 的三项配置），提示词要求输出 JSON；解析失败直接报 `LLMError`，不编一个分数。
 
-冒烟（假评判，BM25，25 条）：faithfulness 1.0、answer relevancy 0.5081，拒答 4/4，missed 0、errors 0。faithfulness 1.0 是预期的——冒烟用的 `PassageEchoClient` 答案就是从片段里原样摘的第一句，断言天然有支撑；它只说明“从检索到打分整条链路能跑通”，不说明答案质量。真分数要等 `--judge llm` + 配好的 key。
+冒烟（假评判，BM25，25 条）：faithfulness 1.0、answer relevancy 0.5081，拒答 4/4，missed 0、errors 0。faithfulness 1.0 是预期的——冒烟用的 `PassageEchoClient` 答案就是从片段里原样摘的第一句，断言天然有支撑；它只说明“从检索到打分整条链路能跑通”，不说明答案质量。真分数见下表（`--judge llm`，智谱与 Groq 各跑过）。
+
+### 真分数（2026-11-30–12-01）
+
+| 尝试 | 模式 | 评出 | faithfulness | answer relevancy | 错误 | 拒答 |
+|---|---|---|---|---|---|---|
+| 智谱 attempt 4（11-30 晚，GLM-4.7-Flash） | bm25 | 1/80 | 1.0 | 0.6585 | 79 | 20/20 |
+| 智谱 attempt 4 | bm25+rewrite | 0/80 | — | — | 80 | 20/20 |
+| 智谱 attempt 5（分段，11-30 晚，GLM-4.7-Flash） | bm25 | 2/90 | 1.0 | 0.5983 | 68 | 20/20 |
+| 智谱 attempt 5 | bm25+rewrite | 0/50 | — | — | 34 | 16/16 |
+| Groq 冒烟合并（12-01，gpt-oss-120b） | bm25 | 10/10 | 0.7673 | 0.7342 | 0 | — |
+| Groq 低推理全量（12-01，gpt-oss-120b，reasoning_effort=low） | bm25 | 26/80 | 0.9212 | 0.7542 | 54 | 20/20 |
+| Groq 低推理全量 | bm25+rewrite | 0/60 | — | — | 56 | — |
+
+分母说明：Groq 全量与 attempt 4 的分母是 80 条非拒答题；attempt 5 的 90/50 是含拒答题的已覆盖题数（另有 6 个 chunk 探针失败未跑）；Groq 改写 0/60 是已覆盖题数（@0–@50 跑完 56 个错误，@60 中途停掉，@70–@90 没跑）。Groq 全量分类型（26 条）：cross_doc 5 条 faith 1.0 / rel 0.7822；fact 9 条 0.8741 / 0.8094；format 6 条 0.8889 / 0.6663；multi_turn 6 条 0.9583 / 0.7362。
+
+结论：五次智谱 + 一次 Groq 全量都没拿到完整基准，堵点都是接口每次调用随机断连（RemoteDisconnected），不是批量大小；分段跑也救不了。低推理强度解决了耗时（探针 159.5s → 2.6s），Groq 全量 0 超时、0 空答案，但断连没治好。Groq 全量的 26 条只是部分样本，均值要谨慎读（cross-doc 1.0 只有 5 条，冒烟时 0.5739）。结果文件：`eval/results_ragas_answers_llm_attempt4_2026-11-30.json`、`eval/results_ragas_answers_llm_attempt5_2026-11-30.json`、`eval/results_ragas_answers_groq_smoke_2026-12-01_merged.json`、`eval/results_ragas_answers_groq_full_low_2026-12-01.json`。
 
 成本注意：真评判每条可答题要调 3 次 LLM（生成 1 次 + faithfulness 1 次 + relevancy 1 次），全量 80 条就是 240 次调用；默认只跑 bm25 一个模式，需要别的模式再加 `--modes`。
 
@@ -240,7 +256,7 @@ curl -X POST localhost:8000/ask -H 'Content-Type: application/json' \
 ## 下一步（按 84 天计划，第 9–12 周 RAG 阶段）
 1. 接入真实语料：把自己的 PDF / 网页放进 `data/docs/` 替换自写样例，评测题按真实文档重写期望答案。样例语料扩到 7 篇 / 76 chunk、评测集扩到 100 条已完成，但文档仍是自写的，数字是样例值。
 2. ~~接 bge-reranker，对比 Top-5 重排前后的命中率~~——已完成（见“实测结果”）：Top-1 87→89，Top-3 95→94，拒答 20/20 未变。Top-5 候选也已测过（2026-11-28，同一批逐对打分模拟）：94→93、97→96，cross_doc 17→16，省一半时间但丢一条跨文档题——候选保持 10，不降。下一步可试：把重排分也用作拒答的二次判定。
-3. ~~接 RAGAS，测 faithfulness / answer_relevancy / context_recall，写进 README~~——检索侧已完成（见“RAGAS 检索侧评测”）：Context Precision / Context Recall / MRR / Hit@k 全是 ground truth 直算，不用 LLM。答案侧代码已接好（2026-11-28，见“RAGAS 答案侧评测”）：评判器可插拔，假评判冒烟已跑通（BM25 25 条：faithfulness 1.0、answer relevancy 0.5081）；真分数只差一个能用的 key，配好 `.env` 后跑 `--answer-metrics --judge llm`。
+3. ~~接 RAGAS，测 faithfulness / answer_relevancy / context_recall，写进 README~~——检索侧已完成（见“RAGAS 检索侧评测”）：Context Precision / Context Recall / MRR / Hit@k 全是 ground truth 直算，不用 LLM。答案侧代码已接好（2026-11-28，见“RAGAS 答案侧评测”）：评判器可插拔，假评判冒烟已跑通（BM25 25 条：faithfulness 1.0、answer relevancy 0.5081）；真分数已拿到第一批（2026-11-30–12-01，智谱 5 次 + Groq 全量，见“RAGAS 答案侧评测”），但都没跑全，堵点是接口随机断连；下一步是换更稳的接口或放自己电脑上跑。
 4. 接 LLM 生成答案（`.env` 配 `LLM_API_KEY`，见 `.env.example`），当前 `/ask` 只返回检索到的引用片段，不生成答案。——代码已接好（2026-11-28）：`app/generate.py` + `/ask?generate=true`，默认仍只检索；只差一个能用的 key 做真接口实测。配好 `.env` 后跑 `curl -X POST localhost:8000/ask -H 'Content-Type: application/json' -d '{"question": "什么是 RAG？", "mode": "hybrid", "generate": true}'`，确认返回带引用的答案；确认后即可跑 `--answer-metrics --judge llm` 拿 faithfulness / answer relevancy 的真分数。
 5. ~~多轮追问的上下文改写：multi-01、multi-02 这类省略式追问在语料放大后会漂到别的文档，下一步把对话历史拼进检索查询再测~~——已完成（见“实测结果”）：规则式补词，BM25 98→100/100，多轮 18→20/20，混合 Top-1 87→90/100，其他类零回归。
 6. ~~逐文档多样化：cross-01/02/03 这类薄文档被挤出 Top-3 的问题~~——已完成（见“实测结果”）：Top-k 每文档限 1 个 chunk，混合 95→97、97→99，cross_doc 17→19/20，零回归，Top-1 不变；代价是 Context Recall 下降（0.216→0.142）。下一步靶子：重排组的 cross-01/02/07 仍是 17/20——cross-01 的 02 不在重排候选里（融合第 12 名），cross-02/07 是交叉编码器自己把期望文档排低了。候选方向：加深重排候选（candidate_k 15~20）或文档级融合，实测后再定。

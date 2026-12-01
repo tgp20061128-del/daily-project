@@ -1,0 +1,231 @@
+{
+  "output": "/home/hatch/workspace/goals/daily-study-plan-and-paper-push/files/rag-project-1/eval/results_ragas_answers_llm_attempt5_2026-11-30.json",
+  "per_mode": {
+    "bm25": {
+      "n_scored": 2,
+      "missed": 0,
+      "errors": 68,
+      "refusal_correct": 20,
+      "refusal_total": 20,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.5983,
+      "stopped_early": false,
+      "stop_reason": null
+    },
+    "bm25+rewrite": {
+      "n_scored": 0,
+      "missed": 0,
+      "errors": 34,
+      "refusal_correct": 16,
+      "refusal_total": 16,
+      "faithfulness": null,
+      "answer_relevancy": null,
+      "stopped_early": false,
+      "stop_reason": null
+    }
+  },
+  "per_chunk": [
+    {
+      "mode": "bm25",
+      "start": 0,
+      "status": "done",
+      "n_scored": 0,
+      "missed": 0,
+      "errors": 10,
+      "refusal": "0/0",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 10,
+      "status": "done",
+      "n_scored": 1,
+      "missed": 0,
+      "errors": 5,
+      "refusal": "4/4",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 20,
+      "status": "done",
+      "n_scored": 0,
+      "missed": 0,
+      "errors": 10,
+      "refusal": "0/0",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 30,
+      "status": "done",
+      "n_scored": 1,
+      "missed": 0,
+      "errors": 9,
+      "refusal": "0/0",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 40,
+      "status": "done",
+      "n_scored": 0,
+      "missed": 0,
+      "errors": 10,
+      "refusal": "0/0",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 50,
+      "status": "done",
+      "n_scored": 0,
+      "missed": 0,
+      "errors": 10,
+      "refusal": "0/0",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 60,
+      "status": "done",
+      "n_scored": 0,
+      "missed": 0,
+      "errors": 8,
+      "refusal": "2/2",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 70,
+      "status": "done",
+      "n_scored": 0,
+      "missed": 0,
+      "errors": 0,
+      "refusal": "10/10",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 80,
+      "status": "done",
+      "n_scored": 0,
+      "missed": 0,
+      "errors": 6,
+      "refusal": "4/4",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 90,
+      "status": "pending"
+    },
+    {
+      "mode": "bm25+rewrite",
+      "start": 0,
+      "status": "pending"
+    },
+    {
+      "mode": "bm25+rewrite",
+      "start": 10,
+      "status": "pending"
+    },
+    {
+      "mode": "bm25+rewrite",
+      "start": 20,
+      "status": "done",
+      "n_scored": 0,
+      "missed": 0,
+      "errors": 10,
+      "refusal": "0/0",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25+rewrite",
+      "start": 30,
+      "status": "pending"
+    },
+    {
+      "mode": "bm25+rewrite",
+      "start": 40,
+      "status": "pending"
+    },
+    {
+      "mode": "bm25+rewrite",
+      "start": 50,
+      "status": "pending"
+    },
+    {
+      "mode": "bm25+rewrite",
+      "start": 60,
+      "status": "done",
+      "n_scored": 0,
+      "missed": 0,
+      "errors": 8,
+      "refusal": "2/2",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25+rewrite",
+      "start": 70,
+      "status": "done",
+      "n_scored": 0,
+      "missed": 0,
+      "errors": 0,
+      "refusal": "10/10",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25+rewrite",
+      "start": 80,
+      "status": "done",
+      "n_scored": 0,
+      "missed": 0,
+      "errors": 6,
+      "refusal": "4/4",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25+rewrite",
+      "start": 90,
+      "status": "done",
+      "n_scored": 0,
+      "missed": 0,
+      "errors": 10,
+      "refusal": "0/0",
+      "stopped_early": false
+    }
+  ],
+  "pending": [
+    {
+      "mode": "bm25",
+      "start": 90,
+      "reason": "chunk file missing"
+    },
+    {
+      "mode": "bm25+rewrite",
+      "start": 0,
+      "reason": "chunk file missing"
+    },
+    {
+      "mode": "bm25+rewrite",
+      "start": 10,
+      "reason": "chunk file missing"
+    },
+    {
+      "mode": "bm25+rewrite",
+      "start": 30,
+      "reason": "chunk file missing"
+    },
+    {
+      "mode": "bm25+rewrite",
+      "start": 40,
+      "reason": "chunk file missing"
+    },
+    {
+      "mode": "bm25+rewrite",
+      "start": 50,
+      "reason": "chunk file missing"
+    }
+  ]
+}

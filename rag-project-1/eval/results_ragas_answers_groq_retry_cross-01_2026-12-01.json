@@ -1,0 +1,67 @@
+{
+  "method": "RAGAS answer-side metrics at top_k=3: faithfulness (supported claims / total claims) and answer relevancy (mean cosine similarity between the original question and the questions the judge generates from the answer). Answers are generated per item from the retrieved passages.",
+  "qa_file": "/home/hatch/workspace/goals/daily-study-plan-and-paper-push/files/rag-project-1/eval/qa_100.jsonl",
+  "corpus": {
+    "docs": 7,
+    "chunks": 76,
+    "chunks_per_doc": {
+      "01-rag-intro.md": 2,
+      "02-rag-evaluation.md": 2,
+      "03-hybrid-retrieval.md": 15,
+      "04-embedding-rerank.md": 16,
+      "05-chunking-advanced.md": 14,
+      "06-deployment-cost.md": 13,
+      "07-hallucination-refusal.md": 14
+    }
+  },
+  "top_k": 3,
+  "embedding": "bge-small-zh-v1.5",
+  "judge": "llm",
+  "judge_label": "vault (custom.groq, openai/gpt-oss-120b)",
+  "sample": {
+    "total": 100,
+    "scored_per_run": 80,
+    "refusal_excluded_per_run": 20
+  },
+  "definitions": {
+    "faithfulness": "RAGAS: supported claims / total claims in the generated answer, judged against the retrieved passages. None when the answer has no claims.",
+    "answer_relevancy": "RAGAS: mean cosine similarity between the original question and the questions the judge generates from the answer (bge-small-zh-v1.5 embeddings unless --embedding says otherwise). None when the judge generates no questions.",
+    "missed": "Non-refusal items whose retrieval returned nothing, so no answer exists to score.",
+    "errors": "Items excluded because an LLM call failed (generation or judging); recorded in details, never scored 0.",
+    "refusal_handling": "The 20 no_answer items are excluded from both denominators (refusing is a gate decision); refusal_correct/refusal_total are counted separately per mode.",
+    "fake_judge_warning": "With --judge fake, answers echo the passages and verdicts are lexical overlap, so faithfulness is expected near 1.0. That only proves the wiring; real numbers need --judge llm with a configured key."
+  },
+  "modes": {
+    "bm25": {
+      "judge": "llm",
+      "rewrite": false,
+      "n_scored": 1,
+      "missed": 0,
+      "errors": 0,
+      "refusal_correct": 0,
+      "refusal_total": 0,
+      "stopped_early": false,
+      "stop_reason": null,
+      "faithfulness": 0.25,
+      "answer_relevancy": 0.6143,
+      "per_category": {
+        "cross_doc": {
+          "n": 1,
+          "faithfulness": 0.25,
+          "answer_relevancy": 0.6143
+        }
+      },
+      "details": [
+        {
+          "id": "cross-01",
+          "category": "cross_doc",
+          "answer": "切分策略会直接决定检索到的文本块是否完整包含标准答案所需的关键信息，从而影响 **Context recall（上下文召回率）**——即“标准答案所需的关键信息有多少被检索到了” [02-rag-evaluation.md:0]。\n\n- **切得太碎**：块太小会把关键句子拆在不同块之间，检索时可能只命中其中一部分，导致关键信息未被完整返回，召回率下降 [01-rag-intro.md:0]。  \n- **切得太大**：块包含大量无关内容，检索模型倾向于返回更相关的短块，导致包含关键信息的“大块”被排在后面或被过滤，亦会降低召回率 [01-rag-intro.md:0]。  \n- **合理切分**：常用做法是按标题/段落切分，块大小控制在 300‑800 字符，并保留 50‑100 字符的重叠，以避免关键句被截断，同时保持块的语义完整性，这样更容易让检索系统捕获全部关键信息，提高上下文召回率 [01-rag-intro.md:0]。",
+          "faithfulness": 0.25,
+          "answer_relevancy": 0.614342972763577,
+          "n_claims": 4,
+          "n_questions": 3
+        }
+      ]
+    }
+  }
+}

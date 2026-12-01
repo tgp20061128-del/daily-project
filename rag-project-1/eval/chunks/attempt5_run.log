@@ -1,0 +1,101 @@
+[14:27:06] attempt5 chunked run: 20 chunks, fake file sha256 9cce54b469c0...
+[14:27:10] bm25@0: probe attempt 1: 智谱接口连接失败：Remote end closed connection without response
+[14:27:10] bm25@0: probe failed, waiting 120s
+[14:29:35] bm25@0: probe attempt 2: answered but empty (endpoint is up)
+[14:34:06] bm25@0: done {'n_scored': 0, 'missed': 0, 'errors': 10, 'refusal_correct': 0, 'refusal_total': 0, 'stopped_early': False, 'stop_reason': None, 'seconds': 271.2}
+[14:35:10] bm25@10: probe attempt 1: answered but empty (endpoint is up)
+[14:37:08] bm25@10: done {'n_scored': 1, 'missed': 0, 'errors': 5, 'refusal_correct': 4, 'refusal_total': 4, 'stopped_early': False, 'stop_reason': None, 'seconds': 118.1}
+[14:38:11] bm25@20: probe attempt 1: answered but empty (endpoint is up)
+[14:41:03] bm25@20: done {'n_scored': 0, 'missed': 0, 'errors': 10, 'refusal_correct': 0, 'refusal_total': 0, 'stopped_early': False, 'stop_reason': None, 'seconds': 172.6}
+[14:42:07] bm25@30: probe attempt 1: answered but empty (endpoint is up)
+[14:44:24] bm25@30: done {'n_scored': 1, 'missed': 0, 'errors': 9, 'refusal_correct': 0, 'refusal_total': 0, 'stopped_early': False, 'stop_reason': None, 'seconds': 136.4}
+[14:45:28] bm25@40: probe attempt 1: 智谱接口连接失败：Remote end closed connection without response
+[14:45:28] bm25@40: probe failed, waiting 120s
+[14:47:31] bm25@40: probe attempt 2: answered but empty (endpoint is up)
+[14:51:20] bm25@40: done {'n_scored': 0, 'missed': 0, 'errors': 10, 'refusal_correct': 0, 'refusal_total': 0, 'stopped_early': False, 'stop_reason': None, 'seconds': 228.6}
+[14:52:58] bm25@50: probe attempt 1: answered but empty (endpoint is up)
+[14:56:09] bm25@50: done {'n_scored': 0, 'missed': 0, 'errors': 10, 'refusal_correct': 0, 'refusal_total': 0, 'stopped_early': False, 'stop_reason': None, 'seconds': 190.1}
+[14:57:13] bm25@60: probe attempt 1: 智谱接口连接失败：Remote end closed connection without response
+[14:57:13] bm25@60: probe failed, waiting 120s
+[14:59:18] bm25@60: probe attempt 2: 智谱接口连接失败：Remote end closed connection without response
+[14:59:18] bm25@60: probe failed, waiting 120s
+[15:01:22] bm25@60: probe attempt 3: 智谱接口连接失败：Remote end closed connection without response
+[15:01:22] bm25@60: PENDING (probe failed 3x), moving on
+[15:02:26] bm25@70: probe attempt 1: answered but empty (endpoint is up)
+[15:15:03] bm25@70: failed {'error': "exit -9: Building prefix dict from the default dictionary ...\nLoading model from cache /tmp/jieba.cache\nLoading model cost 0.708 seconds.\nPrefix dict has been built successfully.\nCould not reach the Hub (Server disconnected without sending a response.). Using cached commit hash for 'BAAI/bge-small-zh-v1.5'.\n\nLoading weights:   0%|          | 0/71 [00:00<?, ?it/s]\nLoading weights:  56%|█████▋    | 40/71 [00:00<00:00, 359.95it/s]\nLoading weights: 100%|██████████| 71/71 [00:00<00:00, 629.66it/s]\n", 'seconds': 756.9}
+[15:16:13] bm25@80: probe attempt 1: answered but empty (endpoint is up)
+[15:19:42] attempt5 chunked run: 20 chunks, fake file sha256 9cce54b469c0...
+[15:19:42] bm25@0: already done, skipping
+[15:19:42] bm25@10: already done, skipping
+[15:19:42] bm25@20: already done, skipping
+[15:19:42] bm25@30: already done, skipping
+[15:19:42] bm25@40: already done, skipping
+[15:19:42] bm25@50: already done, skipping
+[15:20:00] bm25@60: probe attempt 1: answered but empty (endpoint is up)
+[15:22:08] bm25@60: done {'n_scored': 0, 'missed': 0, 'errors': 8, 'refusal_correct': 2, 'refusal_total': 2, 'stopped_early': False, 'stop_reason': None, 'seconds': 127.3}
+[15:24:10] bm25@70: probe attempt 1: 智谱接口连接失败：The read operation timed out
+[15:24:10] bm25@70: probe failed, waiting 120s
+[15:26:14] bm25@70: probe attempt 2: 智谱接口连接失败：Remote end closed connection without response
+[15:26:14] bm25@70: probe failed, waiting 120s
+[15:28:44] bm25@70: probe attempt 3: answered but empty (endpoint is up)
+[15:29:23] bm25@70: done {'n_scored': 0, 'missed': 0, 'errors': 0, 'refusal_correct': 10, 'refusal_total': 10, 'stopped_early': False, 'stop_reason': None, 'seconds': 38.8}
+[15:30:27] bm25@80: probe attempt 1: 智谱接口连接失败：Remote end closed connection without response
+[15:30:27] bm25@80: probe failed, waiting 120s
+[15:32:37] bm25@80: probe attempt 2: answered but empty (endpoint is up)
+[15:34:38] bm25@80: done {'n_scored': 0, 'missed': 0, 'errors': 6, 'refusal_correct': 4, 'refusal_total': 4, 'stopped_early': False, 'stop_reason': None, 'seconds': 121.2}
+[15:35:43] bm25@90: probe attempt 1: 智谱接口连接失败：Remote end closed connection without response
+[15:35:43] bm25@90: probe failed, waiting 120s
+[15:38:44] bm25@90: probe attempt 2: 智谱接口连接失败：The read operation timed out
+[15:38:44] bm25@90: probe failed, waiting 120s
+[15:40:49] bm25@90: probe attempt 3: 智谱接口连接失败：Remote end closed connection without response
+[15:40:49] bm25@90: PENDING (probe failed 3x), moving on
+[15:42:51] bm25+rewrite@0: probe attempt 1: 智谱接口连接失败：The read operation timed out
+[15:42:51] bm25+rewrite@0: probe failed, waiting 120s
+[15:44:55] bm25+rewrite@0: probe attempt 2: 智谱接口连接失败：Remote end closed connection without response
+[15:44:55] bm25+rewrite@0: probe failed, waiting 120s
+[15:46:59] bm25+rewrite@0: probe attempt 3: 智谱接口连接失败：Remote end closed connection without response
+[15:46:59] bm25+rewrite@0: PENDING (probe failed 3x), moving on
+[15:48:04] bm25+rewrite@10: probe attempt 1: 智谱接口连接失败：Remote end closed connection without response
+[15:48:04] bm25+rewrite@10: probe failed, waiting 120s
+[15:50:08] bm25+rewrite@10: probe attempt 2: 智谱接口连接失败：Remote end closed connection without response
+[15:50:08] bm25+rewrite@10: probe failed, waiting 120s
+[15:52:12] bm25+rewrite@10: probe attempt 3: 智谱接口连接失败：Remote end closed connection without response
+[15:52:12] bm25+rewrite@10: PENDING (probe failed 3x), moving on
+[15:53:54] bm25+rewrite@20: probe attempt 1: answered but empty (endpoint is up)
+[15:57:51] bm25+rewrite@20: done {'n_scored': 0, 'missed': 0, 'errors': 10, 'refusal_correct': 0, 'refusal_total': 0, 'stopped_early': False, 'stop_reason': None, 'seconds': 237.0}
+[15:58:56] bm25+rewrite@30: probe attempt 1: 智谱接口连接失败：Remote end closed connection without response
+[15:58:56] bm25+rewrite@30: probe failed, waiting 120s
+[16:01:57] bm25+rewrite@30: probe attempt 2: 智谱接口连接失败：The read operation timed out
+[16:01:57] bm25+rewrite@30: probe failed, waiting 120s
+[16:04:01] bm25+rewrite@30: probe attempt 3: 智谱接口连接失败：Remote end closed connection without response
+[16:04:01] bm25+rewrite@30: PENDING (probe failed 3x), moving on
+[16:05:06] bm25+rewrite@40: probe attempt 1: 智谱接口连接失败：Remote end closed connection without response
+[16:05:06] bm25+rewrite@40: probe failed, waiting 120s
+[16:07:10] bm25+rewrite@40: probe attempt 2: 智谱接口连接失败：Remote end closed connection without response
+[16:07:10] bm25+rewrite@40: probe failed, waiting 120s
+[16:09:15] bm25+rewrite@40: probe attempt 3: 智谱接口连接失败：Remote end closed connection without response
+[16:09:15] bm25+rewrite@40: PENDING (probe failed 3x), moving on
+[16:10:19] bm25+rewrite@50: probe attempt 1: 智谱接口连接失败：Remote end closed connection without response
+[16:10:19] bm25+rewrite@50: probe failed, waiting 120s
+[16:12:23] bm25+rewrite@50: probe attempt 2: 智谱接口连接失败：Remote end closed connection without response
+[16:12:23] bm25+rewrite@50: probe failed, waiting 120s
+[16:15:25] bm25+rewrite@50: probe attempt 3: 智谱接口连接失败：The read operation timed out
+[16:15:25] bm25+rewrite@50: PENDING (probe failed 3x), moving on
+[16:17:27] bm25+rewrite@60: probe attempt 1: 智谱接口连接失败：The read operation timed out
+[16:17:27] bm25+rewrite@60: probe failed, waiting 120s
+[16:19:36] bm25+rewrite@60: probe attempt 2: answered but empty (endpoint is up)
+[16:20:48] bm25+rewrite@60: done {'n_scored': 0, 'missed': 0, 'errors': 8, 'refusal_correct': 2, 'refusal_total': 2, 'stopped_early': False, 'stop_reason': None, 'seconds': 71.9}
+[16:22:50] bm25+rewrite@70: probe attempt 1: 智谱接口连接失败：The read operation timed out
+[16:22:50] bm25+rewrite@70: probe failed, waiting 120s
+[16:25:11] bm25+rewrite@70: probe attempt 2: answered but empty (endpoint is up)
+[16:25:50] bm25+rewrite@70: done {'n_scored': 0, 'missed': 0, 'errors': 0, 'refusal_correct': 10, 'refusal_total': 10, 'stopped_early': False, 'stop_reason': None, 'seconds': 38.8}
+[16:26:55] bm25+rewrite@80: probe attempt 1: 智谱接口连接失败：Remote end closed connection without response
+[16:26:55] bm25+rewrite@80: probe failed, waiting 120s
+[16:29:15] bm25+rewrite@80: probe attempt 2: answered but empty (endpoint is up)
+[16:32:11] bm25+rewrite@80: done {'n_scored': 0, 'missed': 0, 'errors': 6, 'refusal_correct': 4, 'refusal_total': 4, 'stopped_early': False, 'stop_reason': None, 'seconds': 176.4}
+[16:33:16] bm25+rewrite@90: probe attempt 1: 智谱接口连接失败：Remote end closed connection without response
+[16:33:16] bm25+rewrite@90: probe failed, waiting 120s
+[16:35:55] bm25+rewrite@90: probe attempt 2: answered but empty (endpoint is up)
+[16:39:55] bm25+rewrite@90: done {'n_scored': 0, 'missed': 0, 'errors': 10, 'refusal_correct': 0, 'refusal_total': 0, 'stopped_early': False, 'stop_reason': None, 'seconds': 239.4}
+[16:39:55] all chunks processed in 4813.1s
+[16:39:55] fake file untouched (sha256 matches)

@@ -1,0 +1,607 @@
+{
+  "method": "RAGAS answer-side metrics at top_k=3: faithfulness (supported claims / total claims) and answer relevancy (mean cosine similarity between the original question and the questions the judge generates from the answer). Answers are generated per item from the retrieved passages.",
+  "qa_file": "/home/hatch/workspace/goals/daily-study-plan-and-paper-push/files/rag-project-1/eval/qa_100.jsonl",
+  "corpus": {
+    "docs": 7,
+    "chunks": 76,
+    "chunks_per_doc": {
+      "01-rag-intro.md": 2,
+      "02-rag-evaluation.md": 2,
+      "03-hybrid-retrieval.md": 15,
+      "04-embedding-rerank.md": 16,
+      "05-chunking-advanced.md": 14,
+      "06-deployment-cost.md": 13,
+      "07-hallucination-refusal.md": 14
+    }
+  },
+  "top_k": 3,
+  "embedding": "bge-small-zh-v1.5",
+  "judge": "llm",
+  "judge_label": "vault (custom.zhipu, glm-4.7-flash)",
+  "sample": {
+    "total": 100,
+    "scored_per_run": 80,
+    "refusal_excluded_per_run": 20
+  },
+  "definitions": {
+    "faithfulness": "RAGAS: supported claims / total claims in the generated answer, judged against the retrieved passages. None when the answer has no claims.",
+    "answer_relevancy": "RAGAS: mean cosine similarity between the original question and the questions the judge generates from the answer (bge-small-zh-v1.5 embeddings unless --embedding says otherwise). None when the judge generates no questions.",
+    "missed": "Non-refusal items whose retrieval returned nothing, so no answer exists to score.",
+    "errors": "Items excluded because an LLM call failed (generation or judging); recorded in details, never scored 0.",
+    "refusal_handling": "The 20 no_answer items are excluded from both denominators (refusing is a gate decision); refusal_correct/refusal_total are counted separately per mode.",
+    "fake_judge_warning": "With --judge fake, answers echo the passages and verdicts are lexical overlap, so faithfulness is expected near 1.0. That only proves the wiring; real numbers need --judge llm with a configured key."
+  },
+  "modes": {
+    "bm25": {
+      "judge": "llm",
+      "rewrite": false,
+      "n_scored": 2,
+      "missed": 0,
+      "errors": 68,
+      "refusal_correct": 20,
+      "refusal_total": 20,
+      "stopped_early": false,
+      "stop_reason": null,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.5983,
+      "per_category": {
+        "fact": {
+          "n": 1,
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7626
+        },
+        "format_citation": {
+          "n": 1,
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.434
+        }
+      },
+      "details": [
+        {
+          "id": "fact-01",
+          "category": "fact",
+          "error": "智谱接口连接失败：The read operation timed out"
+        },
+        {
+          "id": "fact-02",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-03",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-04",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-01",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-02",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-03",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-04",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-01",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-02",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-03",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-04",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-01",
+          "category": "format_citation",
+          "answer": "检索增强生成是一种让大语言模型在回答问题之前，先从外部知识库中检索相关文档片段，再把这些片段作为上下文交给模型生成答案的技术 [01-rag-intro.md:01-rag-intro.md#0]。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.4339825165922759,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "format-02",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-03",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-04",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-05",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-06",
+          "category": "fact",
+          "error": "智谱返回空答案：可能是推理 token 占满了输出预算，请重试。"
+        },
+        {
+          "id": "fact-07",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-08",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-09",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-10",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-11",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-12",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-13",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-14",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-15",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-16",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-17",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-18",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-19",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-20",
+          "category": "fact",
+          "answer": "样例系统的单实例吞吐量约为每秒八次查询 [06-deployment-cost.md:06-deployment-cost.md#5]。安全并发上限的计算方法是压测中拐点并发数乘以零点七，样例系统的安全并发上限为每实例十四次查询 [06-deployment-cost.md:06-deployment-cost.md#5]。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7626348130100103,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-05",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-06",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-07",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-08",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-09",
+          "category": "cross_doc",
+          "error": "智谱返回空答案：可能是推理 token 占满了输出预算，请重试。"
+        },
+        {
+          "id": "cross-10",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-11",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-12",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-13",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-14",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-15",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-16",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-17",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-18",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-19",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-20",
+          "category": "cross_doc",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-05",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-06",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-07",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-08",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-09",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-10",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-11",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-12",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-13",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-14",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：The read operation timed out"
+        },
+        {
+          "id": "multi-15",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-16",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-17",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-18",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-19",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-20",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-05",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-06",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-07",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-08",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-09",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：The read operation timed out"
+        },
+        {
+          "id": "format-10",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        }
+      ]
+    },
+    "bm25+rewrite": {
+      "judge": "llm",
+      "rewrite": true,
+      "n_scored": 0,
+      "missed": 0,
+      "errors": 34,
+      "refusal_correct": 16,
+      "refusal_total": 16,
+      "stopped_early": false,
+      "stop_reason": null,
+      "faithfulness": null,
+      "answer_relevancy": null,
+      "per_category": {},
+      "details": [
+        {
+          "id": "fact-05",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-06",
+          "category": "fact",
+          "error": "智谱接口连接失败：The read operation timed out"
+        },
+        {
+          "id": "fact-07",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-08",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-09",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-10",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-11",
+          "category": "fact",
+          "error": "智谱接口连接失败：The read operation timed out"
+        },
+        {
+          "id": "fact-12",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-13",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-14",
+          "category": "fact",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-13",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-14",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-15",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-16",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-17",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-18",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-19",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-20",
+          "category": "multi_turn",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-05",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：The read operation timed out"
+        },
+        {
+          "id": "format-06",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：The read operation timed out"
+        },
+        {
+          "id": "format-07",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-08",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-09",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-10",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-11",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-12",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-13",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-14",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-15",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：The read operation timed out"
+        },
+        {
+          "id": "format-16",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-17",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-18",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-19",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-20",
+          "category": "format_citation",
+          "error": "智谱接口连接失败：Remote end closed connection without response"
+        }
+      ]
+    }
+  }
+}
