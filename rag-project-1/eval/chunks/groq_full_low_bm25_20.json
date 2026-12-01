@@ -1,0 +1,116 @@
+{
+  "method": "RAGAS answer-side metrics at top_k=3: faithfulness (supported claims / total claims) and answer relevancy (mean cosine similarity between the original question and the questions the judge generates from the answer). Answers are generated per item from the retrieved passages.",
+  "qa_file": "/home/hatch/workspace/goals/daily-study-plan-and-paper-push/files/rag-project-1/eval/qa_100.jsonl",
+  "corpus": {
+    "docs": 7,
+    "chunks": 76,
+    "chunks_per_doc": {
+      "01-rag-intro.md": 2,
+      "02-rag-evaluation.md": 2,
+      "03-hybrid-retrieval.md": 15,
+      "04-embedding-rerank.md": 16,
+      "05-chunking-advanced.md": 14,
+      "06-deployment-cost.md": 13,
+      "07-hallucination-refusal.md": 14
+    }
+  },
+  "top_k": 3,
+  "embedding": "bge-small-zh-v1.5",
+  "judge": "llm",
+  "judge_label": "vault (custom.groq, openai/gpt-oss-120b), reasoning_effort=low",
+  "sample": {
+    "total": 100,
+    "scored_per_run": 80,
+    "refusal_excluded_per_run": 20
+  },
+  "definitions": {
+    "faithfulness": "RAGAS: supported claims / total claims in the generated answer, judged against the retrieved passages. None when the answer has no claims.",
+    "answer_relevancy": "RAGAS: mean cosine similarity between the original question and the questions the judge generates from the answer (bge-small-zh-v1.5 embeddings unless --embedding says otherwise). None when the judge generates no questions.",
+    "missed": "Non-refusal items whose retrieval returned nothing, so no answer exists to score.",
+    "errors": "Items excluded because an LLM call failed (generation or judging); recorded in details, never scored 0.",
+    "refusal_handling": "The 20 no_answer items are excluded from both denominators (refusing is a gate decision); refusal_correct/refusal_total are counted separately per mode.",
+    "fake_judge_warning": "With --judge fake, answers echo the passages and verdicts are lexical overlap, so faithfulness is expected near 1.0. That only proves the wiring; real numbers need --judge llm with a configured key."
+  },
+  "modes": {
+    "bm25": {
+      "judge": "llm",
+      "rewrite": false,
+      "n_scored": 2,
+      "missed": 0,
+      "errors": 8,
+      "refusal_correct": 0,
+      "refusal_total": 0,
+      "stopped_early": false,
+      "stop_reason": null,
+      "faithfulness": 0.8333,
+      "answer_relevancy": 0.8094,
+      "per_category": {
+        "fact": {
+          "n": 2,
+          "faithfulness": 0.8333,
+          "answer_relevancy": 0.8094
+        }
+      },
+      "details": [
+        {
+          "id": "fact-05",
+          "category": "fact",
+          "answer": "RRF（Reciprocal Rank Fusion）的融合分数计算公式为：\n\n\\[\n\\text{score} = \\frac{1}{k + r_1} \\;+\\; \\frac{1}{k + r_2}\n\\]\n\n其中，\\(r_1\\) 为文档块在向量检索路线的排名，\\(r_2\\) 为同一块在关键词检索路线的排名，\\(k\\) 是用于平滑的常数。  \n\n在示例配置中，\\(k\\) 取 **60**，这是在实践中反复验证的取值【03-hybrid-retrieval.md:03-hybrid-retrieval.md#5】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7504561028063051,
+          "n_claims": 4,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-06",
+          "category": "fact",
+          "answer": "资料中只给出了 RRF 融合在默认参数下的整体召回率为 84 %，并未提供 k = 10、k = 60、k = 100 时各自的融合召回率。因此，资料中没有相关内容。",
+          "faithfulness": 0.6666666666666666,
+          "answer_relevancy": 0.8683123425201486,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-07",
+          "category": "fact",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-08",
+          "category": "fact",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-09",
+          "category": "fact",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-10",
+          "category": "fact",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-11",
+          "category": "fact",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-12",
+          "category": "fact",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-13",
+          "category": "fact",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-14",
+          "category": "fact",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        }
+      ]
+    }
+  }
+}

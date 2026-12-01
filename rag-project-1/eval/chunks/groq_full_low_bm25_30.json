@@ -1,0 +1,129 @@
+{
+  "method": "RAGAS answer-side metrics at top_k=3: faithfulness (supported claims / total claims) and answer relevancy (mean cosine similarity between the original question and the questions the judge generates from the answer). Answers are generated per item from the retrieved passages.",
+  "qa_file": "/home/hatch/workspace/goals/daily-study-plan-and-paper-push/files/rag-project-1/eval/qa_100.jsonl",
+  "corpus": {
+    "docs": 7,
+    "chunks": 76,
+    "chunks_per_doc": {
+      "01-rag-intro.md": 2,
+      "02-rag-evaluation.md": 2,
+      "03-hybrid-retrieval.md": 15,
+      "04-embedding-rerank.md": 16,
+      "05-chunking-advanced.md": 14,
+      "06-deployment-cost.md": 13,
+      "07-hallucination-refusal.md": 14
+    }
+  },
+  "top_k": 3,
+  "embedding": "bge-small-zh-v1.5",
+  "judge": "llm",
+  "judge_label": "vault (custom.groq, openai/gpt-oss-120b), reasoning_effort=low",
+  "sample": {
+    "total": 100,
+    "scored_per_run": 80,
+    "refusal_excluded_per_run": 20
+  },
+  "definitions": {
+    "faithfulness": "RAGAS: supported claims / total claims in the generated answer, judged against the retrieved passages. None when the answer has no claims.",
+    "answer_relevancy": "RAGAS: mean cosine similarity between the original question and the questions the judge generates from the answer (bge-small-zh-v1.5 embeddings unless --embedding says otherwise). None when the judge generates no questions.",
+    "missed": "Non-refusal items whose retrieval returned nothing, so no answer exists to score.",
+    "errors": "Items excluded because an LLM call failed (generation or judging); recorded in details, never scored 0.",
+    "refusal_handling": "The 20 no_answer items are excluded from both denominators (refusing is a gate decision); refusal_correct/refusal_total are counted separately per mode.",
+    "fake_judge_warning": "With --judge fake, answers echo the passages and verdicts are lexical overlap, so faithfulness is expected near 1.0. That only proves the wiring; real numbers need --judge llm with a configured key."
+  },
+  "modes": {
+    "bm25": {
+      "judge": "llm",
+      "rewrite": false,
+      "n_scored": 4,
+      "missed": 0,
+      "errors": 6,
+      "refusal_correct": 0,
+      "refusal_total": 0,
+      "stopped_early": false,
+      "stop_reason": null,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.8775,
+      "per_category": {
+        "cross_doc": {
+          "n": 1,
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.9096
+        },
+        "fact": {
+          "n": 3,
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8669
+        }
+      },
+      "details": [
+        {
+          "id": "fact-15",
+          "category": "fact",
+          "answer": "- 块大小 **200 字符** 时，关键信息召回率为 **61 %**【05-chunking-advanced.md:05-chunking-advanced.md#1】  \n- 块大小 **500 字符** 时，召回率升至 **81 %**【05-chunking-advanced.md:05-chunking-advanced.md#1】  \n- 块大小 **1200 字符** 时，召回率下降到 **69 %**【05-chunking-advanced.md:05-chunking-advanced.md#1】\n\n**峰值** 出现在 **500 字符** 附近，召回率最高为 **81 %**【05-chunking-advanced.md:05-chunking-advanced.md#1】.",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8033389143054886,
+          "n_claims": 4,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-16",
+          "category": "fact",
+          "answer": "- 重叠 0 字符时，召回率为 **76 %**【05-chunking-advanced.md:3】  \n- 重叠 50 字符时，召回率升至 **80 %**【05-chunking-advanced.md:3】  \n- 重叠 100 字符时，召回率为 **81 %**【05-chunking-advanced.md:3】  \n- 重叠 200 字符时，召回率仍保持 **81 %**，基本不再提升【05-chunking-advanced.md:3】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8703389052114016,
+          "n_claims": 4,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-17",
+          "category": "fact",
+          "answer": "语义切分使用的相似度阈值为 **0.75**，当相邻句子相似度低于该值时进行切分【05-chunking-advanced.md:05-chunking-advanced.md#4】。  \n在该阈值下，语义切分得到的块内部主题一致率约为 **87%**【05-chunking-advanced.md:05-chunking-advanced.md#4】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.9269415116526898,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-18",
+          "category": "fact",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-19",
+          "category": "fact",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "fact-20",
+          "category": "fact",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-05",
+          "category": "cross_doc",
+          "answer": "- 当块大小从 **500 字符** 降到 **300 字符** 时，**粗排召回率** 从 **81 %** 下降到 **72 %**【05-chunking-advanced.md:05-chunking-advanced.md#10】。  \n- 同时，**最终答案忠实度** 也随之下降，从 **84 %** 降到 **81 %**【05-chunking-advanced.md:05-chunking-advanced.md#10】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.9095515351203486,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-06",
+          "category": "cross_doc",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-07",
+          "category": "cross_doc",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-08",
+          "category": "cross_doc",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        }
+      ]
+    }
+  }
+}

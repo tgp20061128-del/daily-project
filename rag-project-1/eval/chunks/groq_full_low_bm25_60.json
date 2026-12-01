@@ -1,0 +1,114 @@
+{
+  "method": "RAGAS answer-side metrics at top_k=3: faithfulness (supported claims / total claims) and answer relevancy (mean cosine similarity between the original question and the questions the judge generates from the answer). Answers are generated per item from the retrieved passages.",
+  "qa_file": "/home/hatch/workspace/goals/daily-study-plan-and-paper-push/files/rag-project-1/eval/qa_100.jsonl",
+  "corpus": {
+    "docs": 7,
+    "chunks": 76,
+    "chunks_per_doc": {
+      "01-rag-intro.md": 2,
+      "02-rag-evaluation.md": 2,
+      "03-hybrid-retrieval.md": 15,
+      "04-embedding-rerank.md": 16,
+      "05-chunking-advanced.md": 14,
+      "06-deployment-cost.md": 13,
+      "07-hallucination-refusal.md": 14
+    }
+  },
+  "top_k": 3,
+  "embedding": "bge-small-zh-v1.5",
+  "judge": "llm",
+  "judge_label": "vault (custom.groq, openai/gpt-oss-120b), reasoning_effort=low",
+  "sample": {
+    "total": 100,
+    "scored_per_run": 80,
+    "refusal_excluded_per_run": 20
+  },
+  "definitions": {
+    "faithfulness": "RAGAS: supported claims / total claims in the generated answer, judged against the retrieved passages. None when the answer has no claims.",
+    "answer_relevancy": "RAGAS: mean cosine similarity between the original question and the questions the judge generates from the answer (bge-small-zh-v1.5 embeddings unless --embedding says otherwise). None when the judge generates no questions.",
+    "missed": "Non-refusal items whose retrieval returned nothing, so no answer exists to score.",
+    "errors": "Items excluded because an LLM call failed (generation or judging); recorded in details, never scored 0.",
+    "refusal_handling": "The 20 no_answer items are excluded from both denominators (refusing is a gate decision); refusal_correct/refusal_total are counted separately per mode.",
+    "fake_judge_warning": "With --judge fake, answers echo the passages and verdicts are lexical overlap, so faithfulness is expected near 1.0. That only proves the wiring; real numbers need --judge llm with a configured key."
+  },
+  "modes": {
+    "bm25": {
+      "judge": "llm",
+      "rewrite": false,
+      "n_scored": 4,
+      "missed": 0,
+      "errors": 4,
+      "refusal_correct": 2,
+      "refusal_total": 2,
+      "stopped_early": false,
+      "stop_reason": null,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.772,
+      "per_category": {
+        "multi_turn": {
+          "n": 4,
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.772
+        }
+      },
+      "details": [
+        {
+          "id": "multi-13",
+          "category": "multi_turn",
+          "answer": "阈值取 0.8 时，平均块长约为 **390 字符**【05-chunking-advanced.md:05-chunking-advanced.md#4】.",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.828218225027798,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-14",
+          "category": "multi_turn",
+          "answer": "四个实例组成的服务组的吞吐量约为 **每秒 28 次查询**，由于负载均衡和共享向量库的约 12% 损耗，实际并非简单的四倍 32 次查询【06-deployment-cost.md:5】.",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5799108857937102,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-15",
+          "category": "multi_turn",
+          "answer": "向量库服务宕机时，系统会降级为仅使用关键词检索，召回率从 **84%** 降至 **68%**【06-deployment-cost.md:06-deployment-cost.md#9】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7378334586299071,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-16",
+          "category": "multi_turn",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-17",
+          "category": "multi_turn",
+          "answer": "完全支撑的目标占比为百分之八十以上【07-hallucination-refusal.md:07-hallucination-refusal.md#4】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.9420833315567886,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-18",
+          "category": "multi_turn",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-19",
+          "category": "multi_turn",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "multi-20",
+          "category": "multi_turn",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "method": "RAGAS answer-side metrics at top_k=3: faithfulness (supported claims / total claims) and answer relevancy (mean cosine similarity between the original question and the questions the judge generates from the answer). Answers are generated per item from the retrieved passages.",
+  "qa_file": "/home/hatch/workspace/goals/daily-study-plan-and-paper-push/files/rag-project-1/eval/qa_100.jsonl",
+  "corpus": {
+    "docs": 7,
+    "chunks": 76,
+    "chunks_per_doc": {
+      "01-rag-intro.md": 2,
+      "02-rag-evaluation.md": 2,
+      "03-hybrid-retrieval.md": 15,
+      "04-embedding-rerank.md": 16,
+      "05-chunking-advanced.md": 14,
+      "06-deployment-cost.md": 13,
+      "07-hallucination-refusal.md": 14
+    }
+  },
+  "top_k": 3,
+  "embedding": "bge-small-zh-v1.5",
+  "judge": "llm",
+  "judge_label": "vault (custom.groq, openai/gpt-oss-120b), reasoning_effort=low",
+  "sample": {
+    "total": 100,
+    "scored_per_run": 80,
+    "refusal_excluded_per_run": 20
+  },
+  "definitions": {
+    "faithfulness": "RAGAS: supported claims / total claims in the generated answer, judged against the retrieved passages. None when the answer has no claims.",
+    "answer_relevancy": "RAGAS: mean cosine similarity between the original question and the questions the judge generates from the answer (bge-small-zh-v1.5 embeddings unless --embedding says otherwise). None when the judge generates no questions.",
+    "missed": "Non-refusal items whose retrieval returned nothing, so no answer exists to score.",
+    "errors": "Items excluded because an LLM call failed (generation or judging); recorded in details, never scored 0.",
+    "refusal_handling": "The 20 no_answer items are excluded from both denominators (refusing is a gate decision); refusal_correct/refusal_total are counted separately per mode.",
+    "fake_judge_warning": "With --judge fake, answers echo the passages and verdicts are lexical overlap, so faithfulness is expected near 1.0. That only proves the wiring; real numbers need --judge llm with a configured key."
+  },
+  "modes": {
+    "bm25": {
+      "judge": "llm",
+      "rewrite": false,
+      "n_scored": 2,
+      "missed": 0,
+      "errors": 8,
+      "refusal_correct": 0,
+      "refusal_total": 0,
+      "stopped_early": false,
+      "stop_reason": null,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.6884,
+      "per_category": {
+        "cross_doc": {
+          "n": 2,
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.6884
+        }
+      },
+      "details": [
+        {
+          "id": "cross-09",
+          "category": "cross_doc",
+          "answer": "- **延迟变化**  \n  - 候选 20 个时重排耗时约 **180 ms**。  \n  - 候选 50 个时重排耗时约 **450 ms**。  \n  - 从 20 增加到 50，**延迟增加约 270 ms**（450 ms‑180 ms）【04-embedding-rerank.md:04-embedding-rerank.md#9】。\n\n- **召回率变化**  \n  - 20 个候选的召回率 **84 %**。  \n  - 50 个候选的召回率 **87 %**。  \n  - 从 20 增加到 50，**召回率仅提升约 3 个百分点**【04-embedding-rerank.md:04-embedding-rerank.md#9】。\n\n- **对总延迟的意义**  \n  - 重排本身在整体问答流程中占约 **20 %** 的总延迟（约 180 ms / 900 ms）【06-deployment-cost.md:06-deployment-cost.md#3】。  \n  - 当候选数从 20 增到 50 时，重排耗时从 180 ms 上升到 450 ms，使重排在总延迟中的占比提升到约 **50 %**（450 ms / 900 ms），显著拉高整体响应时间。  \n  - 由于召回率提升有限（仅 3 %），这种额外的 **270 ms** 延迟对用户体验的负面影响大于收益，性价比下降。  \n\n**结论**：把候选数从 20 增到 50，会导致重排延迟增加约 270 ms，召回率仅提升 3 个百分点，导致总延迟显著上升，整体系统响应变慢，性价比降低。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7333121111392602,
+          "n_claims": 10,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-10",
+          "category": "cross_doc",
+          "answer": "幻觉的三个来源占比分别为：\n\n- 检索不到：45% [07-hallucination-refusal.md:07-hallucination-refusal.md#0]  \n- 检索到了但没用对：35% [07-hallucination-refusal.md:07-hallucination-refusal.md#0]  \n- 上下文本身有噪声：20% [07-hallucination-refusal.md:07-hallucination-refusal.md#0]\n\n对应的治理方式为：\n\n- **检索不到** → 采用**拒答**策略，明确在没有相关检索结果时不编造答案。  \n- **检索到了但没用对** → 通过**引用校验**和**提示词约束**，确保模型只依据提供的上下文作答，并标注引用。  \n- **上下文本身有噪声** → 使用**重排**和**截断**技术，过滤弱相关内容，降低噪声对答案的影响。   [07-hallucination-refusal.md:07-hallucination-refusal.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.6435579122521592,
+          "n_claims": 6,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-11",
+          "category": "cross_doc",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-12",
+          "category": "cross_doc",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-13",
+          "category": "cross_doc",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-14",
+          "category": "cross_doc",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-15",
+          "category": "cross_doc",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-16",
+          "category": "cross_doc",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-17",
+          "category": "cross_doc",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "cross-18",
+          "category": "cross_doc",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "method": "RAGAS answer-side metrics at top_k=3: faithfulness (supported claims / total claims) and answer relevancy (mean cosine similarity between the original question and the questions the judge generates from the answer). Answers are generated per item from the retrieved passages.",
+  "qa_file": "/home/hatch/workspace/goals/daily-study-plan-and-paper-push/files/rag-project-1/eval/qa_100.jsonl",
+  "corpus": {
+    "docs": 7,
+    "chunks": 76,
+    "chunks_per_doc": {
+      "01-rag-intro.md": 2,
+      "02-rag-evaluation.md": 2,
+      "03-hybrid-retrieval.md": 15,
+      "04-embedding-rerank.md": 16,
+      "05-chunking-advanced.md": 14,
+      "06-deployment-cost.md": 13,
+      "07-hallucination-refusal.md": 14
+    }
+  },
+  "top_k": 3,
+  "embedding": "bge-small-zh-v1.5",
+  "judge": "llm",
+  "judge_label": "vault (custom.groq, openai/gpt-oss-120b), reasoning_effort=low",
+  "sample": {
+    "total": 100,
+    "scored_per_run": 80,
+    "refusal_excluded_per_run": 20
+  },
+  "definitions": {
+    "faithfulness": "RAGAS: supported claims / total claims in the generated answer, judged against the retrieved passages. None when the answer has no claims.",
+    "answer_relevancy": "RAGAS: mean cosine similarity between the original question and the questions the judge generates from the answer (bge-small-zh-v1.5 embeddings unless --embedding says otherwise). None when the judge generates no questions.",
+    "missed": "Non-refusal items whose retrieval returned nothing, so no answer exists to score.",
+    "errors": "Items excluded because an LLM call failed (generation or judging); recorded in details, never scored 0.",
+    "refusal_handling": "The 20 no_answer items are excluded from both denominators (refusing is a gate decision); refusal_correct/refusal_total are counted separately per mode.",
+    "fake_judge_warning": "With --judge fake, answers echo the passages and verdicts are lexical overlap, so faithfulness is expected near 1.0. That only proves the wiring; real numbers need --judge llm with a configured key."
+  },
+  "modes": {
+    "bm25": {
+      "judge": "llm",
+      "rewrite": false,
+      "n_scored": 3,
+      "missed": 0,
+      "errors": 3,
+      "refusal_correct": 4,
+      "refusal_total": 4,
+      "stopped_early": false,
+      "stop_reason": null,
+      "faithfulness": 0.7778,
+      "answer_relevancy": 0.7406,
+      "per_category": {
+        "format_citation": {
+          "n": 3,
+          "faithfulness": 0.7778,
+          "answer_relevancy": 0.7406
+        }
+      },
+      "details": [
+        {
+          "id": "format-05",
+          "category": "format_citation",
+          "answer": "资料中只给出了 RRF 融合的整体召回率（百分之八十四），并未提供不同 k 值（如 k=10、k=60、k=100）对应的融合召回率数据。因此，无法列出所需的表格。  \n\n**结论：** 资料中没有相关内容。",
+          "faithfulness": 0.3333333333333333,
+          "answer_relevancy": 0.831719488444571,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "format-06",
+          "category": "format_citation",
+          "answer": "RRF 融合奖励的是在向量检索路线和关键词检索路线**都排在前列**的块，而不是仅在单一路径上排名第一的块【03-hybrid-retrieval.md:03-hybrid-retrieval.md#5】.",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.6648556203739059,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "format-07",
+          "category": "format_citation",
+          "answer": "**MiniLM 与 bge‑small 的区别**\n\n| 维度 | MiniLM | bge‑small |\n|------|--------|-----------|\n| 向量维度 | 384 维 | 512 维【04-embedding-rerank.md:04-embedding-rerank.md#5】 |\n| 上下文长度（最大 token） | 256 个词元 | 512 个词元【04-embedding-rerank.md:04-embedding-rerank.md#5】 |\n| 中文能力 | 主要面向英文优化，中文评测比 bge‑small 低约 5%（即 bge‑small 在中文上高 5%）【04-embedding-rerank.md:04-embedding-rerank.md#5】 |\n| 编码速度（在同一台四核机器上） | 编码 1 000 块约 9 秒 | 编码 1 000 块约 14 秒【04-embedding-rerank.md:04-embedding-rerank.md#5】 |\n\n*以上信息均来源于文档 **04‑embedding‑rerank.md** 中的对比表述。*",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7252533240947976,
+          "n_claims": 4,
+          "n_questions": 3
+        },
+        {
+          "id": "format-08",
+          "category": "format_citation",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-09",
+          "category": "format_citation",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        },
+        {
+          "id": "format-10",
+          "category": "format_citation",
+          "error": "Groq 接口连接失败：Remote end closed connection without response"
+        }
+      ]
+    }
+  }
+}

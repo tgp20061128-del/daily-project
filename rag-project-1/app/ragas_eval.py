@@ -60,6 +60,7 @@ from app.ragas_judge import (
     score_answer,
 )
 from app.zhipu_client import VaultZhipuClient
+from app.groq_client import VaultGroqClient
 from app.retrieval import (
     BM25,
     DEFAULT_CANDIDATE_K,
@@ -78,6 +79,27 @@ RESULTS_ANSWERS_PATH = BASE / "eval" / "results_ragas_answers.json"
 CHROMA_DIR = BASE / "data" / "chroma"
 
 ALL_MODES = ["bm25", "vector", "hybrid", "hybrid_rerank"]
+
+
+def _slice_items(items, start=0, limit=None):
+    """Slice ``items[start:start+limit]`` for chunked runs.
+
+    ``limit=None`` means "to the end". Negative ``start``/``limit`` is
+    a caller error, not an empty slice. The slice only decides which
+    items get *scored*; the full item list is still used for the
+    ``by_id`` history lookup (see run()/run_answer_metrics), so a
+    multi_turn item at a chunk boundary keeps its follow_up_to chain
+    and the chunked numbers stay comparable to a full run.
+    """
+    if start is None:
+        start = 0
+    if start < 0:
+        raise ValueError(f"--start must be >= 0, got {start}")
+    if limit is not None and limit < 0:
+        raise ValueError(f"--limit must be >= 0, got {limit}")
+    if limit is None:
+        return items[start:]
+    return items[start:start + limit]
 
 
 def _setup_retrieval(embedding, rerank, modes, candidate_k=DEFAULT_CANDIDATE_K):
@@ -184,14 +206,16 @@ def _score_items(search_fn, items, by_id, chunks_per_doc, rewrite=False):
 
 def run(embedding="bge-small-zh-v1.5", out_path=RESULTS_PATH, qa_path=QA_PATH,
         modes=None, rerank=False, rewrite_both=True, limit=None,
-        candidate_k=DEFAULT_CANDIDATE_K):
+        candidate_k=DEFAULT_CANDIDATE_K, start=0):
     modes = list(modes) if modes else ["bm25", "vector", "hybrid"]
     if rerank and "hybrid_rerank" not in modes:
         modes.append("hybrid_rerank")
-    items = _load_items(qa_path)
-    if limit:
-        items = items[:limit]
-    by_id = {it["id"]: it for it in items}
+    all_items = _load_items(qa_path)
+    items = _slice_items(all_items, start, limit)
+    # History lookup uses the full list: a sliced multi_turn item keeps
+    # its follow_up_to chain even when the predecessor is in another
+    # chunk (only the scored set is sliced).
+    by_id = {it["id"]: it for it in all_items}
     chunks, chunks_per_doc, search_fns = _setup_retrieval(embedding, rerank, modes, candidate_k)
     n_docs = len(chunks_per_doc)
 
@@ -270,6 +294,10 @@ def run(embedding="bge-small-zh-v1.5", out_path=RESULTS_PATH, qa_path=QA_PATH,
 #   5 consecutive HTTP 429s still stop the run (partial results are
 #   kept). An empty answer raises LLMError and is recorded as an
 #   error, not scored with null metrics.
+# - client_source="vault-groq": same as "vault" but over the Secure
+#   Vault connection custom.groq (openai/gpt-oss-120b) via
+#   app/groq_client.py; a 2s delay is waited before every call
+#   (Groq free tier: 30 requests/minute, 3 calls per scored item).
 # ---------------------------------------------------------------------------
 
 _PASSAGE_RE = re.compile(r"\[(?P<doc>[^\]:\[]+):(?P<chunk>[^\]\[]+)\]\n")
@@ -329,12 +357,22 @@ def _mean_or_none(values):
 def run_answer_metrics(embedding="bge-small-zh-v1.5",
                        out_path=RESULTS_ANSWERS_PATH, qa_path=QA_PATH,
                        modes=None, limit=None, judge="fake",
-                       rewrite_both=True, client_source="env"):
+                       rewrite_both=True, client_source="env",
+                       start=0, rewrite_only=False, reasoning_effort=None):
     if judge not in ("fake", "llm"):
         raise ValueError(f"unknown judge: {judge!r} (expected 'fake' or 'llm')")
-    if client_source not in ("env", "vault"):
-        raise ValueError(f"unknown client: {client_source!r} (expected 'env' or 'vault')")
-    if judge == "llm" and client_source == "vault":
+    if client_source not in ("env", "vault", "vault-groq"):
+        raise ValueError(f"unknown client: {client_source!r} (expected 'env', 'vault' or 'vault-groq')")
+    if judge == "llm" and client_source == "vault-groq":
+        # Key lives only in the Secure Vault (custom.groq); the adapter
+        # sends it via surrogate, never reads it back. No .env needed.
+        vault_client = VaultGroqClient(reasoning_effort=reasoning_effort)
+        llm_judge = LLMJudge(client=vault_client)
+        answer_client = vault_client
+        judge_label = f"vault (custom.groq, {vault_client.model})"
+        if reasoning_effort is not None:
+            judge_label += f", reasoning_effort={reasoning_effort}"
+    elif judge == "llm" and client_source == "vault":
         # Key lives only in the Secure Vault (custom.zhipu); the adapter
         # sends it via surrogate, never reads it back. No .env needed.
         vault_client = VaultZhipuClient()
@@ -355,10 +393,11 @@ def run_answer_metrics(embedding="bge-small-zh-v1.5",
         answer_client = PassageEchoClient()
         judge_label = "fake (deterministic stand-in, no key, no network)"
     modes = list(modes) if modes else ["bm25"]
-    items = _load_items(qa_path)
-    if limit:
-        items = items[:limit]
-    by_id = {it["id"]: it for it in items}
+    all_items = _load_items(qa_path)
+    items = _slice_items(all_items, start, limit)
+    # History lookup uses the full list (see _slice_items): a sliced
+    # multi_turn item keeps its follow_up_to chain.
+    by_id = {it["id"]: it for it in all_items}
     chunks, chunks_per_doc, search_fns = _setup_retrieval(embedding, False, modes)
     embed_fn = default_embedding_function(embedding)
 
@@ -400,7 +439,8 @@ def run_answer_metrics(embedding="bge-small-zh-v1.5",
             "modes": {},
         }
 
-    rewrite_settings = [False, True] if rewrite_both else [False]
+    rewrite_settings = ([True] if rewrite_only else
+                        [False, True] if rewrite_both else [False])
     stop_all = False
     for mode in modes:
         for rw in rewrite_settings:
@@ -505,7 +545,7 @@ def run_answer_metrics(embedding="bge-small-zh-v1.5",
     return results
 
 
-if __name__ == "__main__":
+def build_parser():
     parser = argparse.ArgumentParser(description="RAGAS-style evaluation: retrieval metrics (no LLM) and answer metrics (faithfulness / answer relevancy, judge-gated).")
     parser.add_argument("--embedding", default="bge-small-zh-v1.5",
                         choices=["default", "bge-small-zh-v1.5"])
@@ -521,31 +561,52 @@ if __name__ == "__main__":
                         help="rerank pool size for hybrid_rerank (default 10)")
     parser.add_argument("--no-rewrite", dest="rewrite_both", action="store_false",
                         help="run without query rewrite only (skip the +rewrite runs)")
+    parser.add_argument("--rewrite-only", dest="rewrite_only", action="store_true",
+                        help="with --answer-metrics: run only the +rewrite variant "
+                             "(chunked runs need one mode per output file)")
     parser.add_argument("--limit", type=int, default=None,
                         help="score only the first N items (smoke test)")
+    parser.add_argument("--start", type=int, default=0,
+                        help="skip the first N items; with --limit, score "
+                             "items[start:start+limit] (chunked runs)")
     parser.add_argument("--answer-metrics", action="store_true",
                         help="score faithfulness + answer relevancy instead of retrieval metrics")
     parser.add_argument("--judge", default="fake", choices=["fake", "llm"],
                         help="fake: deterministic stand-in, no key (smoke only); "
                              "llm: real judge over the configured LLM (.env)")
-    parser.add_argument("--client", default="env", choices=["env", "vault"],
+    parser.add_argument("--client", default="env", choices=["env", "vault", "vault-groq"],
                         help="with --judge llm: env reads the key from .env "
                              "(default); vault uses the Secure Vault "
                              "connection custom.zhipu (GLM-4.7-Flash) and "
-                             "needs no .env key")
+                             "needs no .env key; vault-groq uses custom.groq "
+                             "(openai/gpt-oss-120b) instead")
     parser.add_argument("--answers-out", default=str(RESULTS_ANSWERS_PATH),
                         help="output file for --answer-metrics")
-    args = parser.parse_args()
+    parser.add_argument("--reasoning-effort", default=None,
+                        choices=["low", "medium", "high"],
+                        help="with --client vault-groq: pass reasoning_effort "
+                             "to gpt-oss (default: unset, server default). "
+                             "'low' cuts reasoning tokens and latency sharply "
+                             "(a 'ping' took 2.6s vs 159.5s at default, "
+                             "2026-12-01); use it for long runs when the "
+                             "endpoint is slow.")
+    return parser
+
+
+if __name__ == "__main__":
+    args = build_parser().parse_args()
     if args.answer_metrics:
         modes = ([m.strip() for m in args.modes.split(",") if m.strip()]
                  if args.modes else ["bm25"])
         run_answer_metrics(embedding=args.embedding,
                            out_path=Path(args.answers_out), qa_path=Path(args.qa),
                            modes=modes, limit=args.limit, judge=args.judge,
-                           rewrite_both=args.rewrite_both, client_source=args.client)
+                           rewrite_both=args.rewrite_both, client_source=args.client,
+                           start=args.start, rewrite_only=args.rewrite_only,
+                           reasoning_effort=args.reasoning_effort)
     else:
         modes = ([m.strip() for m in args.modes.split(",") if m.strip()]
                  if args.modes else ["bm25", "vector", "hybrid"])
         run(embedding=args.embedding, out_path=Path(args.out), qa_path=Path(args.qa),
             modes=modes, rerank=args.rerank, rewrite_both=args.rewrite_both,
-            limit=args.limit, candidate_k=args.candidate_k)
+            limit=args.limit, candidate_k=args.candidate_k, start=args.start)

@@ -1,0 +1,119 @@
+{
+  "output": "/home/hatch/workspace/goals/daily-study-plan-and-paper-push/files/rag-project-1/eval/results_ragas_answers_groq_full_low_2026-12-01.json",
+  "per_mode": {
+    "bm25": {
+      "n_scored": 26,
+      "missed": 0,
+      "errors": 54,
+      "refusal_correct": 20,
+      "refusal_total": 20,
+      "faithfulness": 0.9212,
+      "answer_relevancy": 0.7542,
+      "stopped_early": false,
+      "stop_reason": null
+    }
+  },
+  "per_chunk": [
+    {
+      "mode": "bm25",
+      "start": 0,
+      "status": "done",
+      "n_scored": 4,
+      "missed": 0,
+      "errors": 6,
+      "refusal": "0/0",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 10,
+      "status": "done",
+      "n_scored": 3,
+      "missed": 0,
+      "errors": 3,
+      "refusal": "4/4",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 20,
+      "status": "done",
+      "n_scored": 2,
+      "missed": 0,
+      "errors": 8,
+      "refusal": "0/0",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 30,
+      "status": "done",
+      "n_scored": 4,
+      "missed": 0,
+      "errors": 6,
+      "refusal": "0/0",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 40,
+      "status": "done",
+      "n_scored": 2,
+      "missed": 0,
+      "errors": 8,
+      "refusal": "0/0",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 50,
+      "status": "done",
+      "n_scored": 2,
+      "missed": 0,
+      "errors": 8,
+      "refusal": "0/0",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 60,
+      "status": "done",
+      "n_scored": 4,
+      "missed": 0,
+      "errors": 4,
+      "refusal": "2/2",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 70,
+      "status": "done",
+      "n_scored": 0,
+      "missed": 0,
+      "errors": 0,
+      "refusal": "10/10",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 80,
+      "status": "done",
+      "n_scored": 3,
+      "missed": 0,
+      "errors": 3,
+      "refusal": "4/4",
+      "stopped_early": false
+    },
+    {
+      "mode": "bm25",
+      "start": 90,
+      "status": "done",
+      "n_scored": 2,
+      "missed": 0,
+      "errors": 8,
+      "refusal": "0/0",
+      "stopped_early": false
+    }
+  ],
+  "pending": []
+}
