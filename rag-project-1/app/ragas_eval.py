@@ -61,6 +61,10 @@ from app.ragas_judge import (
 )
 from app.zhipu_client import VaultZhipuClient
 from app.groq_client import VaultGroqClient
+from app.gemini_client import VaultGeminiClient
+from app.cerebras_client import VaultCerebrasClient
+from app.siliconflow_client import VaultSiliconFlowClient
+from app.nvidia_client import VaultNvidiaClient
 from app.retrieval import (
     BM25,
     DEFAULT_CANDIDATE_K,
@@ -294,10 +298,41 @@ def run(embedding="bge-small-zh-v1.5", out_path=RESULTS_PATH, qa_path=QA_PATH,
 #   5 consecutive HTTP 429s still stop the run (partial results are
 #   kept). An empty answer raises LLMError and is recorded as an
 #   error, not scored with null metrics.
-# - client_source="vault-groq": same as "vault" but over the Secure
-#   Vault connection custom.groq (openai/gpt-oss-120b) via
-#   app/groq_client.py; a 2s delay is waited before every call
-#   (Groq free tier: 30 requests/minute, 3 calls per scored item).
+# - client_source="vault-cerebras": same as "vault-gemini" but over the
+#   Secure Vault connection custom.cerebras (gpt-oss-120b, the same
+#   model as the Groq full run, so scores are directly comparable)
+#   via app/cerebras_client.py; a 2s delay is waited before every
+#   call (Cerebras free tier: 30 requests/minute, 1M tokens/day).
+#   reasoning_effort is passed through the same way as vault-groq
+#   (Cerebras documents low/medium/high for gpt-oss-120b, default
+#   medium). Free-tier context is reported as 8,192 tokens in some
+#   Nov 2026 roundups and 65k in the Cerebras skill doc; the
+#   prompt-length precheck in the 2026-12-01 wiring report measures
+#   the real eval prompts against the 8K figure.
+# - client_source="vault-nvidia": same as "vault-siliconflow" but
+#   over the Secure Vault connection custom.nvidia
+#   (meta/llama-3.1-70b-instruct, a 70B judge) via
+#   app/nvidia_client.py; a 2s delay is waited before every call
+#   (free tier: ~40 requests/minute, ~1,000 requests/day).
+#   reasoning_effort is accepted but never sent: Llama 3.1 70B
+#   Instruct is not a reasoning model, and NIM documents
+#   reasoning_effort only for reasoning models. --model overrides
+#   the default model, e.g. nvidia/llama-3.1-nemotron-70b-instruct.
+# - client_source="vault-siliconflow": same as "vault-cerebras" but
+#   over the Secure Vault connection custom.siliconflow
+#   (Qwen/Qwen3-8B, a permanently free model) via
+#   app/siliconflow_client.py; a 2s delay is waited before every
+#   call (reported free tier: 30 requests/minute). reasoning_effort
+#   is translated, not sent verbatim: SiliconFlow ignores the
+#   standard reasoning_effort field, so "low" sends
+#   enable_thinking=false (thinking off) and "medium"/"high" send
+#   enable_thinking=true. --model overrides the default model, e.g.
+#   deepseek-ai/DeepSeek-V3 on the $200 trial credits.
+# - client_source="vault-gemini": same as "vault" but over the Secure
+#   Vault connection custom.gemini (gemini-2.5-flash) via
+#   app/gemini_client.py; a 4s delay is waited before every call
+#   (Gemini free tier: 15 requests/minute, 3 calls per scored item).
+#   reasoning_effort is passed through the same way as vault-groq.
 # ---------------------------------------------------------------------------
 
 _PASSAGE_RE = re.compile(r"\[(?P<doc>[^\]:\[]+):(?P<chunk>[^\]\[]+)\]\n")
@@ -358,15 +393,65 @@ def run_answer_metrics(embedding="bge-small-zh-v1.5",
                        out_path=RESULTS_ANSWERS_PATH, qa_path=QA_PATH,
                        modes=None, limit=None, judge="fake",
                        rewrite_both=True, client_source="env",
-                       start=0, rewrite_only=False, reasoning_effort=None):
+                       start=0, rewrite_only=False, reasoning_effort=None,
+                       model=None):
     if judge not in ("fake", "llm"):
         raise ValueError(f"unknown judge: {judge!r} (expected 'fake' or 'llm')")
-    if client_source not in ("env", "vault", "vault-groq"):
-        raise ValueError(f"unknown client: {client_source!r} (expected 'env', 'vault' or 'vault-groq')")
-    if judge == "llm" and client_source == "vault-groq":
+    if client_source not in ("env", "vault", "vault-groq", "vault-gemini", "vault-cerebras", "vault-siliconflow", "vault-nvidia"):
+        raise ValueError(f"unknown client: {client_source!r} (expected 'env', 'vault', 'vault-groq', 'vault-gemini', 'vault-cerebras', 'vault-siliconflow' or 'vault-nvidia')")
+    # --model overrides the vault client's default model; None means
+    # keep the default. Only passed through when set, so the existing
+    # driver tests (whose stubs take reasoning_effort only) keep
+    # working unchanged.
+    vault_kwargs = {"reasoning_effort": reasoning_effort}
+    if model is not None:
+        vault_kwargs["model"] = model
+    if judge == "llm" and client_source == "vault-nvidia":
+        # Key lives only in the Secure Vault (custom.nvidia); the
+        # adapter sends it via surrogate, never reads it back. No .env
+        # needed. reasoning_effort is accepted by the client but
+        # never sent (see app/nvidia_client.py): Llama 3.1 70B
+        # Instruct is not a reasoning model.
+        vault_client = VaultNvidiaClient(**vault_kwargs)
+        llm_judge = LLMJudge(client=vault_client)
+        answer_client = vault_client
+        judge_label = f"vault (custom.nvidia, {vault_client.model})"
+        if reasoning_effort is not None:
+            judge_label += f", reasoning_effort={reasoning_effort} (ignored by client)"
+    elif judge == "llm" and client_source == "vault-siliconflow":
+        # Key lives only in the Secure Vault (custom.siliconflow); the
+        # adapter sends it via surrogate, never reads it back. No .env
+        # needed. reasoning_effort is translated by the client to
+        # SiliconFlow's own enable_thinking switch (see
+        # app/siliconflow_client.py): "low" turns thinking off.
+        vault_client = VaultSiliconFlowClient(**vault_kwargs)
+        llm_judge = LLMJudge(client=vault_client)
+        answer_client = vault_client
+        judge_label = f"vault (custom.siliconflow, {vault_client.model})"
+        if reasoning_effort is not None:
+            judge_label += f", reasoning_effort={reasoning_effort}"
+    elif judge == "llm" and client_source == "vault-cerebras":
+        # Key lives only in the Secure Vault (custom.cerebras); the adapter
+        # sends it via surrogate, never reads it back. No .env needed.
+        vault_client = VaultCerebrasClient(**vault_kwargs)
+        llm_judge = LLMJudge(client=vault_client)
+        answer_client = vault_client
+        judge_label = f"vault (custom.cerebras, {vault_client.model})"
+        if reasoning_effort is not None:
+            judge_label += f", reasoning_effort={reasoning_effort}"
+    elif judge == "llm" and client_source == "vault-gemini":
+        # Key lives only in the Secure Vault (custom.gemini); the adapter
+        # sends it via surrogate, never reads it back. No .env needed.
+        vault_client = VaultGeminiClient(**vault_kwargs)
+        llm_judge = LLMJudge(client=vault_client)
+        answer_client = vault_client
+        judge_label = f"vault (custom.gemini, {vault_client.model})"
+        if reasoning_effort is not None:
+            judge_label += f", reasoning_effort={reasoning_effort}"
+    elif judge == "llm" and client_source == "vault-groq":
         # Key lives only in the Secure Vault (custom.groq); the adapter
         # sends it via surrogate, never reads it back. No .env needed.
-        vault_client = VaultGroqClient(reasoning_effort=reasoning_effort)
+        vault_client = VaultGroqClient(**vault_kwargs)
         llm_judge = LLMJudge(client=vault_client)
         answer_client = vault_client
         judge_label = f"vault (custom.groq, {vault_client.model})"
@@ -574,22 +659,47 @@ def build_parser():
     parser.add_argument("--judge", default="fake", choices=["fake", "llm"],
                         help="fake: deterministic stand-in, no key (smoke only); "
                              "llm: real judge over the configured LLM (.env)")
-    parser.add_argument("--client", default="env", choices=["env", "vault", "vault-groq"],
+    parser.add_argument("--client", default="env", choices=["env", "vault", "vault-groq", "vault-gemini", "vault-cerebras", "vault-siliconflow", "vault-nvidia"],
                         help="with --judge llm: env reads the key from .env "
                              "(default); vault uses the Secure Vault "
                              "connection custom.zhipu (GLM-4.7-Flash) and "
                              "needs no .env key; vault-groq uses custom.groq "
-                             "(openai/gpt-oss-120b) instead")
+                             "(openai/gpt-oss-120b) instead; vault-gemini "
+                             "uses custom.gemini (gemini-2.5-flash) instead; "
+                             "vault-cerebras uses custom.cerebras "
+                             "(gpt-oss-120b) instead; vault-siliconflow uses "
+                             "custom.siliconflow (Qwen/Qwen3-8B) instead; "
+                             "vault-nvidia uses custom.nvidia "
+                             "(meta/llama-3.1-70b-instruct) instead")
+    parser.add_argument("--model", default=None,
+                        help="with --judge llm and a vault-* --client: "
+                             "override the vault client's default model, "
+                             "e.g. deepseek-ai/DeepSeek-V3 on SiliconFlow "
+                             "(trial credits) or another Qwen3 size. "
+                             "Default: each client's own default model.")
     parser.add_argument("--answers-out", default=str(RESULTS_ANSWERS_PATH),
                         help="output file for --answer-metrics")
     parser.add_argument("--reasoning-effort", default=None,
                         choices=["low", "medium", "high"],
-                        help="with --client vault-groq: pass reasoning_effort "
-                             "to gpt-oss (default: unset, server default). "
-                             "'low' cuts reasoning tokens and latency sharply "
-                             "(a 'ping' took 2.6s vs 159.5s at default, "
-                             "2026-12-01); use it for long runs when the "
-                             "endpoint is slow.")
+                        help="with --client vault-groq, vault-gemini, "
+                             "vault-cerebras, vault-siliconflow or "
+                             "vault-nvidia: pass "
+                             "reasoning_effort to the "
+                             "model (default: unset, server default). For "
+                             "gpt-oss, 'low' cuts reasoning tokens and "
+                             "latency sharply (a 'ping' took 2.6s vs 159.5s "
+                             "at default, 2026-12-01); use it for long runs "
+                             "when the endpoint is slow. For gemini-2.5-flash "
+                             "it maps to thinkingBudget 1024 / 8192 / 24576. "
+                             "For gpt-oss-120b on Cerebras the default is "
+                             "medium, same range low/medium/high. For "
+                             "SiliconFlow it is translated, not sent: 'low' "
+                             "turns thinking off (enable_thinking=false), "
+                             "'medium'/'high' leave it on. For NVIDIA it is "
+                             "accepted but never sent: Llama 3.1 70B "
+                             "Instruct is not a reasoning model, and NIM "
+                             "documents reasoning_effort only for reasoning "
+                             "models.")
     return parser
 
 
@@ -603,7 +713,8 @@ if __name__ == "__main__":
                            modes=modes, limit=args.limit, judge=args.judge,
                            rewrite_both=args.rewrite_both, client_source=args.client,
                            start=args.start, rewrite_only=args.rewrite_only,
-                           reasoning_effort=args.reasoning_effort)
+                           reasoning_effort=args.reasoning_effort,
+                           model=args.model)
     else:
         modes = ([m.strip() for m in args.modes.split(",") if m.strip()]
                  if args.modes else ["bm25", "vector", "hybrid"])
