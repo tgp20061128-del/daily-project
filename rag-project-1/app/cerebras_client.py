@@ -67,7 +67,13 @@ import urllib.request
 sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
 from dynamic_credentials import add_surrogate_to_request, read_json_response
 
-from app.generate import LLMError
+from app.generate import (
+    LLMConnectionError,
+    LLMEmptyAnswerError,
+    LLMError,
+    LLMHTTPError,
+    LLMResponseFormatError,
+)
 
 CEREBRAS_HOST = "api.cerebras.ai"
 CEREBRAS_URL = f"https://{CEREBRAS_HOST}/v1/chat/completions"
@@ -76,6 +82,7 @@ BROWSER_UA = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 )
+_LABEL = "Cerebras"
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -112,7 +119,9 @@ class VaultCerebrasClient:
         retry_after = None
         try:
             retry_after = error.headers.get("Retry-After") if error.headers else None
-        except Exception:
+        except (AttributeError, TypeError):
+            # headers is None, or not a mapping with .get: no
+            # Retry-After to honour, fall back to the backoff table.
             retry_after = None
         if retry_after is not None:
             try:
@@ -123,9 +132,15 @@ class VaultCerebrasClient:
                 return min(max(wait, 0.0), self.backoff_cap)
         return min(self.backoff_base * (2 ** attempt), self.backoff_cap)
 
-    def chat(self, messages, temperature=0, max_tokens=4096):
+    def chat(self, messages: list, temperature: int = 0, max_tokens: int = 4096) -> str:
         if self.delay > 0:
             time.sleep(self.delay)
+        request = self._build_request(messages, temperature, max_tokens)
+        body = self._post_with_retries(request)
+        return self._extract_content(body)
+
+    def _build_request(self, messages: list, temperature: int, max_tokens: int) -> urllib.request.Request:
+        """POST request for one chat call (payload + headers + surrogate)."""
         payload_dict = {
             "model": self.model,
             "messages": messages,
@@ -142,31 +157,39 @@ class VaultCerebrasClient:
             headers={"Content-Type": "application/json",
                      "User-Agent": BROWSER_UA}, method="POST")
         add_surrogate_to_request(request, "custom.cerebras", allowed_hosts=[CEREBRAS_HOST])
+        return request
+
+    def _post_with_retries(self, request: urllib.request.Request) -> dict:
+        """POST once, retrying 429s; returns the parsed JSON body."""
         for attempt in range(self.max_retries + 1):
             try:
                 with urllib.request.build_opener(NoRedirect()).open(request, timeout=self.timeout) as resp:
-                    body = read_json_response(resp)
+                    return read_json_response(resp)
             except urllib.error.HTTPError as e:
                 if e.code == 429 and attempt < self.max_retries:
                     time.sleep(self._retry_wait(e, attempt))
                     continue
                 detail = e.read().decode("utf-8", errors="replace")[:300]
-                raise LLMError(f"Cerebras 接口返回 HTTP {e.code}：{detail}") from e
+                raise LLMHTTPError(f"{_LABEL} 接口返回 HTTP {e.code}：{detail}",
+                                   status_code=e.code) from e
             except (urllib.error.URLError, TimeoutError,
                     http.client.HTTPException, OSError) as e:
                 # RemoteDisconnected etc. escape urllib unwrapped: do_open
                 # only wraps h.request(), not getresponse(), so a dropped
                 # connection surfaces as http.client.RemoteDisconnected
                 # (an OSError/HTTPException, not URLError). Convert it
-                # to LLMError so the eval driver counts it as one item
-                # error instead of the whole run dying on item 1.
-                raise LLMError(f"Cerebras 接口连接失败：{e}") from e
-            try:
-                content = body["choices"][0]["message"]["content"]
-            except (KeyError, IndexError, TypeError) as e:
-                raise LLMError("Cerebras 接口返回格式异常：缺少 choices[0].message.content。") from e
-            if content is None or not str(content).strip():
-                raise LLMError("Cerebras 返回空答案：可能是推理 token 占满了输出预算，请重试。")
-            return str(content).strip()
+                # to LLMConnectionError so the eval driver counts it as
+                # one item error instead of the whole run dying on item 1.
+                raise LLMConnectionError(f"{_LABEL} 接口连接失败：{e}") from e
         # Unreachable: the last attempt raises instead of continuing.
-        raise LLMError("Cerebras 接口返回 HTTP 429：重试次数已用完。")
+        raise LLMHTTPError(f"{_LABEL} 接口返回 HTTP 429：重试次数已用完。", status_code=429)
+
+    def _extract_content(self, body: dict) -> str:
+        """Answer text from a parsed response body (empty -> error)."""
+        try:
+            content = body["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as e:
+            raise LLMResponseFormatError(f"{_LABEL} 接口返回格式异常：缺少 choices[0].message.content。") from e
+        if content is None or not str(content).strip():
+            raise LLMEmptyAnswerError(f"{_LABEL} 返回空答案：可能是推理 token 占满了输出预算，请重试。")
+        return str(content).strip()

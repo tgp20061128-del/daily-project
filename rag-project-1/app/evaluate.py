@@ -28,6 +28,7 @@ run (same shape as before); "comparison" holds all three modes.
 """
 import argparse
 import json
+import logging
 from collections import defaultdict
 from pathlib import Path
 
@@ -49,6 +50,8 @@ QA_100_PATH = BASE / "eval" / "qa_100.jsonl"
 RESULTS_PATH = BASE / "eval" / "results.json"
 CHROMA_DIR = BASE / "data" / "chroma"
 TOP_K = 3
+
+logger = logging.getLogger(__name__)
 
 
 def _load_items(qa_path=QA_PATH):
@@ -211,16 +214,19 @@ def run(embedding="default", out_path=RESULTS_PATH, qa_path=QA_PATH, rerank=Fals
                  "more discriminating number when the corpus is small."),
     }
     out_path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"qa: {qa_path} ({len(items)} items)  corpus: {n_docs} docs / {len(chunks)} chunks  rewrite: {rewrite} ({n_history} items with history)")
-    print(f"embedding: {embedding} -> {out_path}")
+    logger.info("qa: %s (%s items)  corpus: %s docs / %s chunks  rewrite: %s (%s items with history)",
+                qa_path, len(items), n_docs, len(chunks), rewrite, n_history)
+    logger.info("embedding: %s -> %s", embedding, out_path)
     for name, run in comparison.items():
-        print(f"{name:>7}: {run['correct']}/{run['total']} acc={run['accuracy']} "
-              f"top1={run['top1_correct']}/{run['total']} "
-              f"per_cat={ {k: v['correct'] for k, v in run['per_category'].items()} }")
+        logger.info("%7s: %s/%s acc=%s top1=%s/%s per_cat=%s",
+                    name, run["correct"], run["total"], run["accuracy"],
+                    run["top1_correct"], run["total"],
+                    {k: v["correct"] for k, v in run["per_category"].items()})
     return results
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description="Evaluate RAG retrieval modes.")
     parser.add_argument("--embedding", default="default", choices=["default", "bge-small-zh-v1.5"])
     parser.add_argument("--qa", default=str(QA_PATH),

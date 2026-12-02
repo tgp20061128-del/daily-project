@@ -1,10 +1,13 @@
 """Ingest data/docs/*.md -> chunked index at data/index.json."""
 import json
+import logging
 import os
 from pathlib import Path
 
 from app.chunk import chunk_text
 from app.retrieval import BM25
+
+logger = logging.getLogger(__name__)
 
 BASE = Path(__file__).resolve().parent.parent
 DOCS_DIR = BASE / "data" / "docs"
@@ -23,8 +26,9 @@ def build_index(docs_dir=DOCS_DIR):
 def main():
     chunks = build_index()
     INDEX_PATH.write_text(json.dumps(chunks, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"indexed {len(chunks)} chunks from {DOCS_DIR} -> {INDEX_PATH}")
+    logger.info("indexed %s chunks from %s -> %s", len(chunks), DOCS_DIR, INDEX_PATH)
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     main()

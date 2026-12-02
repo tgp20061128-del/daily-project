@@ -17,7 +17,8 @@ The judge interface is pluggable:
   source of real scores -- its numbers only prove the wiring works.
 - :class:`LLMJudge`: wraps :class:`app.generate.OpenAICompatibleClient`
   (same ``.env`` config as answer generation). Prompts ask for JSON;
-  malformed judge output raises :class:`LLMError` instead of
+  malformed judge output raises
+  :class:`app.generate.LLMResponseFormatError` instead of
   producing a made-up score.
 
 :func:`score_answer` runs both metrics for one
@@ -28,7 +29,12 @@ the refusal gate in /ask: no answer, no judgement.
 import json
 import re
 
-from app.generate import LLMConfig, LLMError, OpenAICompatibleClient
+from app.generate import (
+    LLMConfig,
+    LLMError,
+    LLMResponseFormatError,
+    OpenAICompatibleClient,
+)
 from app.ragas import answer_relevancy, cosine_similarity, faithfulness, split_sentences
 
 N_GENERATED_QUESTIONS = 3
@@ -65,8 +71,8 @@ RELEVANCY_USER_TEMPLATE = (
 def _parse_json_list(text, what):
     """Parse a judge reply as a JSON list; strip ```json fences first.
 
-    Raises LLMError on any malformed output -- a judge that cannot be
-    parsed must not silently become a score.
+    Raises LLMResponseFormatError on any malformed output -- a judge
+    that cannot be parsed must not silently become a score.
     """
     cleaned = text.strip()
     if cleaned.startswith("```"):
@@ -75,9 +81,9 @@ def _parse_json_list(text, what):
     try:
         data = json.loads(cleaned)
     except json.JSONDecodeError as e:
-        raise LLMError(f"评判输出不是合法 JSON（{what}）：{str(e)[:100]}") from e
+        raise LLMResponseFormatError(f"评判输出不是合法 JSON（{what}）：{str(e)[:100]}") from e
     if not isinstance(data, list):
-        raise LLMError(f"评判输出不是 JSON 数组（{what}）。")
+        raise LLMResponseFormatError(f"评判输出不是 JSON 数组（{what}）。")
     return data
 
 
@@ -159,7 +165,7 @@ class LLMJudge(Judge):
         verdicts = []
         for item in items:
             if not isinstance(item, dict) or "supported" not in item:
-                raise LLMError("评判输出格式异常：faithfulness 每项需含 supported。")
+                raise LLMResponseFormatError("评判输出格式异常：faithfulness 每项需含 supported。")
             verdicts.append(bool(item["supported"]))
         return verdicts
 

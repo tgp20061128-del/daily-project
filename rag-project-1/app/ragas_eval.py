@@ -38,12 +38,19 @@ Output goes to eval/results_ragas_answers.json by default.
 """
 import argparse
 import json
+import logging
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
 from app.evaluate import _history_for, _load_items
-from app.generate import LLMConfig, LLMError, generate_answer
+from app.generate import (
+    LLMConfig,
+    LLMError,
+    LLMHTTPError,
+    LLMNotConfiguredError,
+    generate_answer,
+)
 from app.ingest import build_index
 from app.ragas import (
     TOP_K,
@@ -82,6 +89,8 @@ RESULTS_PATH = BASE / "eval" / "results_ragas.json"
 RESULTS_ANSWERS_PATH = BASE / "eval" / "results_ragas_answers.json"
 CHROMA_DIR = BASE / "data" / "chroma"
 
+logger = logging.getLogger(__name__)
+
 ALL_MODES = ["bm25", "vector", "hybrid", "hybrid_rerank"]
 
 
@@ -106,6 +115,19 @@ def _slice_items(items, start=0, limit=None):
     return items[start:start + limit]
 
 
+def _vector_search_fn(vector_store, bm25):
+    """Gated vector search: same gate as /ask (empty list = refused)."""
+    def vector_search(question, history=None):
+        ranked = vector_store.search(question, top_k=TOP_K, history=history)
+        if not ranked:
+            return []
+        top_idx = vector_store.index[ranked[0][0]["chunk_id"]]
+        if gate_refuses(bm25.tokenized, rewrite_query(question, history), top_idx, vocab=bm25.idf):
+            return []
+        return ranked
+    return vector_search
+
+
 def _setup_retrieval(embedding, rerank, modes, candidate_k=DEFAULT_CANDIDATE_K):
     """Build retrievers + gated search fns shared by both drivers.
 
@@ -127,19 +149,9 @@ def _setup_retrieval(embedding, rerank, modes, candidate_k=DEFAULT_CANDIDATE_K):
             embedding_function=default_embedding_function(embedding))
         hybrid = HybridRetriever(bm25, vector_store, chunks)
     reranker = get_reranker() if rerank else None
-
-    def vector_search(question, history=None):
-        ranked = vector_store.search(question, top_k=TOP_K, history=history)
-        if not ranked:
-            return []
-        top_idx = vector_store.index[ranked[0][0]["chunk_id"]]
-        if gate_refuses(bm25.tokenized, rewrite_query(question, history), top_idx, vocab=bm25.idf):
-            return []
-        return ranked
-
     search_fns = {
         "bm25": lambda q, h: bm25.search(q, top_k=TOP_K, history=h),
-        "vector": vector_search,
+        "vector": _vector_search_fn(vector_store, bm25),
         "hybrid": lambda q, h: hybrid.search(q, top_k=TOP_K, history=h),
         "hybrid_rerank": lambda q, h: hybrid.search_with_rerank(
             q, top_k=TOP_K, candidate_k=candidate_k, reranker=reranker, history=h),
@@ -147,50 +159,28 @@ def _setup_retrieval(embedding, rerank, modes, candidate_k=DEFAULT_CANDIDATE_K):
     return chunks, chunks_per_doc, search_fns
 
 
-def _score_items(search_fn, items, by_id, chunks_per_doc, rewrite=False):
-    """Score one mode: RAGAS metrics over non-refusal items + refusal count.
+def _score_one(item, search_fn, history, chunks_per_doc):
+    """RAGAS metrics for one scored (non-refusal) item.
 
-    search_fn(question, history) -> [(doc, score), ...] (top_k), already
-    gated exactly like /ask (empty list = refused).
+    Returns ``(hit_docs, values)`` where values holds the six
+    per-item metric values.
     """
-    sums = defaultdict(float)
-    per_category = defaultdict(lambda: defaultdict(float))
-    per_category_n = Counter()
-    n_scored = 0
-    refusal_correct = 0
-    refusal_total = 0
-    details = []
-    for item in items:
-        history = _history_for(item, by_id, rewrite)
-        hits = search_fn(item["question"], history)
-        hit_docs = [d["doc_id"] for d, _ in hits]
-        if not item["expected_doc"]:
-            refusal_total += 1
-            refusal_correct += int(len(hits) == 0)
-            continue
-        n_scored += 1
-        n_doc = chunks_per_doc[item["expected_doc"]]
-        cp = context_precision(hit_docs, item["expected_doc"])
-        cr = context_recall(hit_docs, item["expected_doc"], n_doc)
-        mrr = reciprocal_rank(hit_docs, item["expected_doc"])
-        h1 = float(hit_at_k(hit_docs, item["expected_doc"], 1))
-        h3 = float(hit_at_k(hit_docs, item["expected_doc"], 3))
-        ceil = max_recall_at_k(n_doc)
-        for key, val in [("context_precision", cp), ("context_recall", cr),
-                         ("mrr", mrr), ("hit_at_1", h1), ("hit_at_3", h3),
-                         ("max_recall_at_k", ceil)]:
-            sums[key] += val
-            per_category[item["category"]][key] += val
-        per_category_n[item["category"]] += 1
-        details.append({
-            "id": item["id"], "category": item["category"],
-            "expected_doc": item["expected_doc"],
-            "hit_docs": hit_docs,
-            "context_precision": round(cp, 4),
-            "context_recall": round(cr, 4),
-            "mrr": round(mrr, 4),
-            "hit_at_1": int(h1), "hit_at_3": int(h3),
-        })
+    hits = search_fn(item["question"], history)
+    hit_docs = [d["doc_id"] for d, _ in hits]
+    n_doc = chunks_per_doc[item["expected_doc"]]
+    return hit_docs, {
+        "context_precision": context_precision(hit_docs, item["expected_doc"]),
+        "context_recall": context_recall(hit_docs, item["expected_doc"], n_doc),
+        "mrr": reciprocal_rank(hit_docs, item["expected_doc"]),
+        "hit_at_1": float(hit_at_k(hit_docs, item["expected_doc"], 1)),
+        "hit_at_3": float(hit_at_k(hit_docs, item["expected_doc"], 3)),
+        "max_recall_at_k": max_recall_at_k(n_doc),
+    }
+
+
+def _finish_scores(sums, per_category, per_category_n, n_scored,
+                   refusal_correct, refusal_total, details, rewrite):
+    """Mean metrics + per-category means + the _score_items result dict."""
     metrics = {k: round(v / n_scored, 4) if n_scored else None for k, v in sums.items()}
     per_cat = {
         cat: {"n": per_category_n[cat],
@@ -208,6 +198,89 @@ def _score_items(search_fn, items, by_id, chunks_per_doc, rewrite=False):
     }
 
 
+def _score_items(search_fn, items, by_id, chunks_per_doc, rewrite=False):
+    """Score one mode: RAGAS metrics over non-refusal items + refusal count.
+
+    search_fn(question, history) -> [(doc, score), ...] (top_k), already
+    gated exactly like /ask (empty list = refused).
+    """
+    sums = defaultdict(float)
+    per_category = defaultdict(lambda: defaultdict(float))
+    per_category_n = Counter()
+    n_scored = 0
+    refusal_correct = 0
+    refusal_total = 0
+    details = []
+    for item in items:
+        history = _history_for(item, by_id, rewrite)
+        if not item["expected_doc"]:
+            refusal_total += 1
+            refusal_correct += int(len(search_fn(item["question"], history)) == 0)
+            continue
+        n_scored += 1
+        hit_docs, vals = _score_one(item, search_fn, history, chunks_per_doc)
+        for key, val in vals.items():
+            sums[key] += val
+            per_category[item["category"]][key] += val
+        per_category_n[item["category"]] += 1
+        details.append({
+            "id": item["id"], "category": item["category"],
+            "expected_doc": item["expected_doc"],
+            "hit_docs": hit_docs,
+            "context_precision": round(vals["context_precision"], 4),
+            "context_recall": round(vals["context_recall"], 4),
+            "mrr": round(vals["mrr"], 4),
+            "hit_at_1": int(vals["hit_at_1"]), "hit_at_3": int(vals["hit_at_3"]),
+        })
+    return _finish_scores(sums, per_category, per_category_n, n_scored,
+                          refusal_correct, refusal_total, details, rewrite)
+
+
+def _results_skeleton(qa_path, embedding, chunks, chunks_per_doc):
+    """Fresh results dict for a retrieval run (no previous file)."""
+    total = _load_items(qa_path)
+    return {
+        "method": ("RAGAS-style retrieval metrics at top_k=3, ground truth only, "
+                   "no LLM. Relevance: chunk is relevant iff its doc_id equals "
+                   "the item's expected_doc (doc-level labels; no chunk-level "
+                   "labels exist in the eval set)."),
+        "qa_file": str(qa_path),
+        "corpus": {"docs": len(chunks_per_doc), "chunks": len(chunks),
+                   "chunks_per_doc": chunks_per_doc},
+        "top_k": TOP_K,
+        "embedding": embedding,
+        "sample": {"total": len(total),
+                   "scored_per_run": sum(1 for it in total if it["expected_doc"]),
+                   "refusal_excluded_per_run": sum(1 for it in total if not it["expected_doc"])},
+        "definitions": {
+            "context_precision": "RAGAS: sum_k P@k * v_k / sum_k v_k over the top-3 ranked chunks; v_k=1 iff chunk k is relevant. Rewards relevant chunks ranked early.",
+            "context_recall": "Relevant chunks retrieved in top-3 / total chunks in the expected doc. Ceiling at top-3 is min(3, N)/N (see max_recall_at_k).",
+            "max_recall_at_k": "Mean over scored items of min(3, N)/N -- the best recall achievable at top-3 given doc sizes.",
+            "mrr": "Mean reciprocal rank of the first relevant chunk (doc-level), 0 if none in top-3.",
+            "hit_at_1": "Share of scored items whose top-1 chunk is from the expected doc.",
+            "hit_at_3": "Share of scored items whose expected doc appears anywhere in top-3.",
+            "refusal_handling": "The 20 no_answer items are excluded from every retrieval-metric denominator (n_scored=80 per full run); refusal is a gate decision, counted separately as refusal_correct/refusal_total per mode.",
+        },
+        "modes": {},
+    }
+
+
+def _run_mode_setting(results, key, search_fn, items, by_id, chunks_per_doc, rw, out_path):
+    """Score one mode+rewrite setting, log it, and persist the file."""
+    logger.info("[%s] running ...", key)
+    results["modes"][key] = _score_items(
+        search_fn, items, by_id, chunks_per_doc, rewrite=rw)
+    r = results["modes"][key]
+    logger.info("[%s] n=%s CP=%s CR=%s (max %s) MRR=%s H@1=%s H@3=%s refusal=%s/%s",
+                key, r["n_scored"], r["context_precision"], r["context_recall"],
+                r["max_recall_at_k"], r["mrr"], r["hit_at_1"], r["hit_at_3"],
+                r["refusal_correct"], r["refusal_total"])
+    # Write after every mode, not just at the end: a rerank run
+    # takes ~20 min per setting on CPU, and an interrupted run
+    # must not lose the modes that already finished.
+    out_path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def run(embedding="bge-small-zh-v1.5", out_path=RESULTS_PATH, qa_path=QA_PATH,
         modes=None, rerank=False, rewrite_both=True, limit=None,
         candidate_k=DEFAULT_CANDIDATE_K, start=0):
@@ -221,52 +294,18 @@ def run(embedding="bge-small-zh-v1.5", out_path=RESULTS_PATH, qa_path=QA_PATH,
     # chunk (only the scored set is sliced).
     by_id = {it["id"]: it for it in all_items}
     chunks, chunks_per_doc, search_fns = _setup_retrieval(embedding, rerank, modes, candidate_k)
-    n_docs = len(chunks_per_doc)
 
     if out_path.exists():
         results = json.loads(out_path.read_text(encoding="utf-8"))
     else:
-        results = {
-            "method": ("RAGAS-style retrieval metrics at top_k=3, ground truth only, "
-                       "no LLM. Relevance: chunk is relevant iff its doc_id equals "
-                       "the item's expected_doc (doc-level labels; no chunk-level "
-                       "labels exist in the eval set)."),
-            "qa_file": str(qa_path),
-            "corpus": {"docs": n_docs, "chunks": len(chunks),
-                       "chunks_per_doc": chunks_per_doc},
-            "top_k": TOP_K,
-            "embedding": embedding,
-            "sample": {"total": len(_load_items(qa_path)),
-                       "scored_per_run": sum(1 for it in _load_items(qa_path) if it["expected_doc"]),
-                       "refusal_excluded_per_run": sum(1 for it in _load_items(qa_path) if not it["expected_doc"])},
-            "definitions": {
-                "context_precision": "RAGAS: sum_k P@k * v_k / sum_k v_k over the top-3 ranked chunks; v_k=1 iff chunk k is relevant. Rewards relevant chunks ranked early.",
-                "context_recall": "Relevant chunks retrieved in top-3 / total chunks in the expected doc. Ceiling at top-3 is min(3, N)/N (see max_recall_at_k).",
-                "max_recall_at_k": "Mean over scored items of min(3, N)/N -- the best recall achievable at top-3 given doc sizes.",
-                "mrr": "Mean reciprocal rank of the first relevant chunk (doc-level), 0 if none in top-3.",
-                "hit_at_1": "Share of scored items whose top-1 chunk is from the expected doc.",
-                "hit_at_3": "Share of scored items whose expected doc appears anywhere in top-3.",
-                "refusal_handling": "The 20 no_answer items are excluded from every retrieval-metric denominator (n_scored=80 per full run); refusal is a gate decision, counted separately as refusal_correct/refusal_total per mode.",
-            },
-            "modes": {},
-        }
+        results = _results_skeleton(qa_path, embedding, chunks, chunks_per_doc)
     rewrite_settings = [False, True] if rewrite_both else [False]
     for mode in modes:
         for rw in rewrite_settings:
             key = mode if not rw else f"{mode}+rewrite"
-            print(f"running {key} ...", flush=True)
-            results["modes"][key] = _score_items(
-                search_fns[mode], items, by_id, chunks_per_doc, rewrite=rw)
-            r = results["modes"][key]
-            print(f"  {key}: n={r['n_scored']} CP={r['context_precision']} "
-                  f"CR={r['context_recall']} (max {r['max_recall_at_k']}) "
-                  f"MRR={r['mrr']} H@1={r['hit_at_1']} H@3={r['hit_at_3']} "
-                  f"refusal={r['refusal_correct']}/{r['refusal_total']}", flush=True)
-            # Write after every mode, not just at the end: a rerank run
-            # takes ~20 min per setting on CPU, and an interrupted run
-            # must not lose the modes that already finished.
-            out_path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"wrote {out_path}")
+            _run_mode_setting(results, key, search_fns[mode], items, by_id,
+                              chunks_per_doc, rw, out_path)
+    logger.info("wrote %s", out_path)
     return results
 
 
@@ -389,6 +428,266 @@ def _mean_or_none(values):
     return round(sum(vals) / len(vals), 4) if vals else None
 
 
+# client_source -> (vault client class NAME, Secure Vault connection name)
+# The class is resolved from this module's globals at call time (not
+# captured here): tests patch ragas_eval.VaultXClient with stubs, and
+# a dict built at import time would keep pointing at the real class.
+_VAULT_CLIENTS = {
+    "vault": ("VaultZhipuClient", "custom.zhipu"),
+    "vault-groq": ("VaultGroqClient", "custom.groq"),
+    "vault-gemini": ("VaultGeminiClient", "custom.gemini"),
+    "vault-cerebras": ("VaultCerebrasClient", "custom.cerebras"),
+    "vault-siliconflow": ("VaultSiliconFlowClient", "custom.siliconflow"),
+    "vault-nvidia": ("VaultNvidiaClient", "custom.nvidia"),
+}
+
+
+def _make_vault_client(client_source, vault_kwargs, reasoning_effort):
+    """Vault client + judge label for a vault-* client_source.
+
+    The key lives only in the Secure Vault; the adapter sends it via
+    surrogate and never reads it back, so no .env is needed. Zhipu's
+    client takes no constructor kwargs; the others take
+    reasoning_effort (and an optional --model override).
+    """
+    cls_name, connection = _VAULT_CLIENTS[client_source]
+    cls = globals()[cls_name]
+    client = cls() if client_source == "vault" else cls(**vault_kwargs)
+    label = f"vault ({connection}, {client.model})"
+    if reasoning_effort is not None:
+        label += f", reasoning_effort={reasoning_effort}"
+        if client_source == "vault-nvidia":
+            label += " (ignored by client)"
+    return client, label
+
+
+def _select_answer_clients(judge, client_source, reasoning_effort, model):
+    """(llm_judge, answer_client, judge_label) for the requested judge.
+
+    judge="fake" needs no key; judge="llm" with a vault-* source uses
+    the Secure Vault client, otherwise the .env LLM (fails fast when
+    unconfigured).
+    """
+    vault_kwargs = {"reasoning_effort": reasoning_effort}
+    if model is not None:
+        vault_kwargs["model"] = model
+    if judge == "llm" and client_source in _VAULT_CLIENTS:
+        client, label = _make_vault_client(client_source, vault_kwargs, reasoning_effort)
+        return LLMJudge(client=client), client, label
+    if judge == "llm":
+        cfg = LLMConfig()
+        if not cfg.configured:
+            raise LLMNotConfiguredError(
+                "LLM 未配置：真实评判需要 .env 配好 LLM_API_KEY / LLM_BASE_URL / "
+                "LLM_MODEL；先跑 --judge fake 做冒烟，或配好 key 再跑 --judge llm。")
+        return LLMJudge(), None, f"llm ({cfg.model})"
+    return FakeJudge(), PassageEchoClient(), "fake (deterministic stand-in, no key, no network)"
+
+
+def _load_answer_results(out_path, judge):
+    """Previous answer-metrics results, or None.
+
+    Merge only with a previous run made by the same judge: fake and
+    real numbers must never share one file.
+    """
+    if not out_path.exists():
+        return None
+    results = json.loads(out_path.read_text(encoding="utf-8"))
+    return results if results.get("judge") == judge else None
+
+
+def _init_answer_results(qa_path, embedding, judge, judge_label, chunks, chunks_per_doc):
+    """Fresh results dict for an answer-metrics run (or a new judge)."""
+    total = _load_items(qa_path)
+    return {
+        "method": ("RAGAS answer-side metrics at top_k=3: faithfulness "
+                   "(supported claims / total claims) and answer "
+                   "relevancy (mean cosine similarity between the "
+                   "original question and the questions the judge "
+                   "generates from the answer). Answers are generated "
+                   "per item from the retrieved passages."),
+        "qa_file": str(qa_path),
+        "corpus": {"docs": len(chunks_per_doc), "chunks": len(chunks),
+                   "chunks_per_doc": chunks_per_doc},
+        "top_k": TOP_K,
+        "embedding": embedding,
+        "judge": judge,
+        "judge_label": judge_label,
+        "sample": {"total": len(total),
+                   "scored_per_run": sum(1 for it in total if it["expected_doc"]),
+                   "refusal_excluded_per_run": sum(1 for it in total if not it["expected_doc"])},
+        "definitions": {
+            "faithfulness": "RAGAS: supported claims / total claims in the generated answer, judged against the retrieved passages. None when the answer has no claims.",
+            "answer_relevancy": "RAGAS: mean cosine similarity between the original question and the questions the judge generates from the answer (bge-small-zh-v1.5 embeddings unless --embedding says otherwise). None when the judge generates no questions.",
+            "missed": "Non-refusal items whose retrieval returned nothing, so no answer exists to score.",
+            "errors": "Items excluded because an LLM call failed (generation or judging); recorded in details, never scored 0.",
+            "refusal_handling": "The 20 no_answer items are excluded from both denominators (refusing is a gate decision); refusal_correct/refusal_total are counted separately per mode.",
+            "fake_judge_warning": "With --judge fake, answers echo the passages and verdicts are lexical overlap, so faithfulness is expected near 1.0. That only proves the wiring; real numbers need --judge llm with a configured key.",
+        },
+        "modes": {},
+    }
+
+
+def _rate_limit_breaker(error, consec_429, limit=5):
+    """429 circuit breaker: (new count, stop?, reason).
+
+    Five consecutive HTTP 429s mean the free tier is throttling the
+    run; stop instead of hammering the API. Any other error resets
+    the count. Only a typed 429 counts -- a plain LLMError whose
+    message happens to mention 429 does not trip the breaker.
+    """
+    if isinstance(error, LLMHTTPError) and error.status_code == 429:
+        consec_429 += 1
+    else:
+        consec_429 = 0
+    if consec_429 >= limit:
+        return consec_429, True, ("stopped after 5 consecutive HTTP 429 "
+                                  "(free-tier rate limit); rerun later")
+    return consec_429, False, None
+
+
+def _score_one_answer(item, mode, rw, search_fns, by_id, answer_client, llm_judge, embed_fn):
+    """One item: retrieve, generate, judge.
+
+    Returns ("refusal", 0/1), ("missed", None) or ("scored", (answer,
+    scored)). Raises LLMError when generation or judging fails; the
+    caller records it as an error, never as a 0.
+    """
+    history = _history_for(item, by_id, rw)
+    hits = search_fns[mode](item["question"], history)
+    if not item["expected_doc"]:
+        return "refusal", int(len(hits) == 0)
+    if not hits:
+        return "missed", None
+    passages = [{"doc_id": d["doc_id"], "chunk_id": d["chunk_id"],
+                 "text": d["text"]} for d, _ in hits]
+    if answer_client is not None:
+        answer = generate_answer(item["question"], passages, client=answer_client)
+    else:
+        answer = generate_answer(item["question"], passages)
+    scored = score_answer(item["question"], answer, passages, llm_judge, embed_fn)
+    return "scored", (answer, scored)
+
+
+def _record_scored(item, answer, scored, acc, fh_values, ar_values, per_category, details):
+    """Fold one scored item into the running totals."""
+    acc["n_scored"] += 1
+    fh_values.append(scored["faithfulness"])
+    ar_values.append(scored["answer_relevancy"])
+    per_category[item["category"]]["faithfulness"].append(scored["faithfulness"])
+    per_category[item["category"]]["answer_relevancy"].append(scored["answer_relevancy"])
+    details.append({
+        "id": item["id"], "category": item["category"],
+        "answer": answer,
+        "faithfulness": scored["faithfulness"],
+        "answer_relevancy": scored["answer_relevancy"],
+        "n_claims": scored["n_claims"],
+        "n_questions": scored["n_questions"],
+    })
+
+
+def _mode_entry(judge, rw, acc, stopped_early, stop_reason,
+                fh_values, ar_values, per_category, details):
+    """The results["modes"][key] entry for one finished mode setting."""
+    return {
+        "judge": judge,
+        "rewrite": rw,
+        "n_scored": acc["n_scored"],
+        "missed": acc["missed"],
+        "errors": acc["errors"],
+        "refusal_correct": acc["refusal_correct"],
+        "refusal_total": acc["refusal_total"],
+        "stopped_early": stopped_early,
+        "stop_reason": stop_reason,
+        "faithfulness": _mean_or_none(fh_values),
+        "answer_relevancy": _mean_or_none(ar_values),
+        "per_category": {
+            cat: {"n": len(vals["faithfulness"]),
+                  "faithfulness": _mean_or_none(vals["faithfulness"]),
+                  "answer_relevancy": _mean_or_none(vals["answer_relevancy"])}
+            for cat, vals in sorted(per_category.items())
+        },
+        "details": details,
+    }
+
+
+def _record_answer_error(item, error, acc, details):
+    """Fold one failed item into the running totals.
+
+    Returns (stop, reason): the 429 breaker trips after 5 consecutive
+    HTTP 429s; any other error resets the count.
+    """
+    acc["errors"] += 1
+    details.append({
+        "id": item["id"], "category": item["category"],
+        "error": str(error),
+    })
+    logger.warning("[%s] id=%s error=%s", item["category"], item["id"], error)
+    acc["consec_429"], stop, reason = _rate_limit_breaker(error, acc["consec_429"])
+    return stop, reason
+
+
+def _run_answer_mode(key, mode, rw, items, by_id, search_fns,
+                     answer_client, llm_judge, embed_fn, judge):
+    """Score one mode+rewrite setting; returns (entry, stopped_early)."""
+    fh_values, ar_values = [], []
+    per_category = defaultdict(lambda: defaultdict(list))
+    acc = {"n_scored": 0, "missed": 0, "errors": 0,
+           "refusal_correct": 0, "refusal_total": 0, "consec_429": 0}
+    stopped_early = False
+    stop_reason = None
+    details = []
+    for item in items:
+        try:
+            outcome, payload = _score_one_answer(
+                item, mode, rw, search_fns, by_id, answer_client, llm_judge, embed_fn)
+        except LLMError as e:
+            stop, stop_reason = _record_answer_error(item, e, acc, details)
+            if stop:
+                stopped_early = True
+                break
+            continue
+        if outcome == "refusal":
+            acc["refusal_total"] += 1
+            acc["refusal_correct"] += payload
+            continue
+        if outcome == "missed":
+            acc["missed"] += 1
+            continue
+        _record_scored(item, payload[0], payload[1], acc,
+                       fh_values, ar_values, per_category, details)
+    entry = _mode_entry(judge, rw, acc, stopped_early, stop_reason,
+                        fh_values, ar_values, per_category, details)
+    logger.info("[%s] n=%s faithfulness=%s answer_relevancy=%s missed=%s "
+                "errors=%s refusal=%s/%s%s",
+                key, entry["n_scored"], entry["faithfulness"],
+                entry["answer_relevancy"], acc["missed"], acc["errors"],
+                acc["refusal_correct"], acc["refusal_total"],
+                f" STOPPED EARLY: {stop_reason}" if stopped_early else "")
+    return entry, stopped_early
+
+
+def _run_all_answer_modes(modes, rewrite_settings, items, by_id, search_fns,
+                          answer_client, llm_judge, embed_fn, judge,
+                          results, out_path):
+    """Score every mode+rewrite setting, persisting after each one.
+
+    Stops early when a mode trips the 429 breaker; partial results
+    stay on disk.
+    """
+    for mode in modes:
+        for rw in rewrite_settings:
+            key = mode if not rw else f"{mode}+rewrite"
+            logger.info("[%s] running answer metrics (judge=%s) ...", key, judge)
+            entry, stopped = _run_answer_mode(
+                key, mode, rw, items, by_id, search_fns,
+                answer_client, llm_judge, embed_fn, judge)
+            results["modes"][key] = entry
+            out_path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+            if stopped:
+                return
+
+
 def run_answer_metrics(embedding="bge-small-zh-v1.5",
                        out_path=RESULTS_ANSWERS_PATH, qa_path=QA_PATH,
                        modes=None, limit=None, judge="fake",
@@ -399,84 +698,8 @@ def run_answer_metrics(embedding="bge-small-zh-v1.5",
         raise ValueError(f"unknown judge: {judge!r} (expected 'fake' or 'llm')")
     if client_source not in ("env", "vault", "vault-groq", "vault-gemini", "vault-cerebras", "vault-siliconflow", "vault-nvidia"):
         raise ValueError(f"unknown client: {client_source!r} (expected 'env', 'vault', 'vault-groq', 'vault-gemini', 'vault-cerebras', 'vault-siliconflow' or 'vault-nvidia')")
-    # --model overrides the vault client's default model; None means
-    # keep the default. Only passed through when set, so the existing
-    # driver tests (whose stubs take reasoning_effort only) keep
-    # working unchanged.
-    vault_kwargs = {"reasoning_effort": reasoning_effort}
-    if model is not None:
-        vault_kwargs["model"] = model
-    if judge == "llm" and client_source == "vault-nvidia":
-        # Key lives only in the Secure Vault (custom.nvidia); the
-        # adapter sends it via surrogate, never reads it back. No .env
-        # needed. reasoning_effort is accepted by the client but
-        # never sent (see app/nvidia_client.py): Llama 3.1 70B
-        # Instruct is not a reasoning model.
-        vault_client = VaultNvidiaClient(**vault_kwargs)
-        llm_judge = LLMJudge(client=vault_client)
-        answer_client = vault_client
-        judge_label = f"vault (custom.nvidia, {vault_client.model})"
-        if reasoning_effort is not None:
-            judge_label += f", reasoning_effort={reasoning_effort} (ignored by client)"
-    elif judge == "llm" and client_source == "vault-siliconflow":
-        # Key lives only in the Secure Vault (custom.siliconflow); the
-        # adapter sends it via surrogate, never reads it back. No .env
-        # needed. reasoning_effort is translated by the client to
-        # SiliconFlow's own enable_thinking switch (see
-        # app/siliconflow_client.py): "low" turns thinking off.
-        vault_client = VaultSiliconFlowClient(**vault_kwargs)
-        llm_judge = LLMJudge(client=vault_client)
-        answer_client = vault_client
-        judge_label = f"vault (custom.siliconflow, {vault_client.model})"
-        if reasoning_effort is not None:
-            judge_label += f", reasoning_effort={reasoning_effort}"
-    elif judge == "llm" and client_source == "vault-cerebras":
-        # Key lives only in the Secure Vault (custom.cerebras); the adapter
-        # sends it via surrogate, never reads it back. No .env needed.
-        vault_client = VaultCerebrasClient(**vault_kwargs)
-        llm_judge = LLMJudge(client=vault_client)
-        answer_client = vault_client
-        judge_label = f"vault (custom.cerebras, {vault_client.model})"
-        if reasoning_effort is not None:
-            judge_label += f", reasoning_effort={reasoning_effort}"
-    elif judge == "llm" and client_source == "vault-gemini":
-        # Key lives only in the Secure Vault (custom.gemini); the adapter
-        # sends it via surrogate, never reads it back. No .env needed.
-        vault_client = VaultGeminiClient(**vault_kwargs)
-        llm_judge = LLMJudge(client=vault_client)
-        answer_client = vault_client
-        judge_label = f"vault (custom.gemini, {vault_client.model})"
-        if reasoning_effort is not None:
-            judge_label += f", reasoning_effort={reasoning_effort}"
-    elif judge == "llm" and client_source == "vault-groq":
-        # Key lives only in the Secure Vault (custom.groq); the adapter
-        # sends it via surrogate, never reads it back. No .env needed.
-        vault_client = VaultGroqClient(**vault_kwargs)
-        llm_judge = LLMJudge(client=vault_client)
-        answer_client = vault_client
-        judge_label = f"vault (custom.groq, {vault_client.model})"
-        if reasoning_effort is not None:
-            judge_label += f", reasoning_effort={reasoning_effort}"
-    elif judge == "llm" and client_source == "vault":
-        # Key lives only in the Secure Vault (custom.zhipu); the adapter
-        # sends it via surrogate, never reads it back. No .env needed.
-        vault_client = VaultZhipuClient()
-        llm_judge = LLMJudge(client=vault_client)
-        answer_client = vault_client
-        judge_label = f"vault (custom.zhipu, {vault_client.model})"
-    elif judge == "llm":
-        cfg = LLMConfig()
-        if not cfg.configured:
-            raise LLMError(
-                "LLM 未配置：真实评判需要 .env 配好 LLM_API_KEY / LLM_BASE_URL / "
-                "LLM_MODEL；先跑 --judge fake 做冒烟，或配好 key 再跑 --judge llm。")
-        llm_judge = LLMJudge()
-        answer_client = None
-        judge_label = f"llm ({cfg.model})"
-    else:
-        llm_judge = FakeJudge()
-        answer_client = PassageEchoClient()
-        judge_label = "fake (deterministic stand-in, no key, no network)"
+    llm_judge, answer_client, judge_label = _select_answer_clients(
+        judge, client_source, reasoning_effort, model)
     modes = list(modes) if modes else ["bm25"]
     all_items = _load_items(qa_path)
     items = _slice_items(all_items, start, limit)
@@ -485,148 +708,16 @@ def run_answer_metrics(embedding="bge-small-zh-v1.5",
     by_id = {it["id"]: it for it in all_items}
     chunks, chunks_per_doc, search_fns = _setup_retrieval(embedding, False, modes)
     embed_fn = default_embedding_function(embedding)
-
-    # Merge only with a previous run made by the same judge: fake and
-    # real numbers must never share one file.
-    if out_path.exists():
-        results = json.loads(out_path.read_text(encoding="utf-8"))
-        if results.get("judge") != judge:
-            results = None
-    else:
-        results = None
+    results = _load_answer_results(out_path, judge)
     if results is None:
-        total = _load_items(qa_path)
-        results = {
-            "method": ("RAGAS answer-side metrics at top_k=3: faithfulness "
-                       "(supported claims / total claims) and answer "
-                       "relevancy (mean cosine similarity between the "
-                       "original question and the questions the judge "
-                       "generates from the answer). Answers are generated "
-                       "per item from the retrieved passages."),
-            "qa_file": str(qa_path),
-            "corpus": {"docs": len(chunks_per_doc), "chunks": len(chunks),
-                       "chunks_per_doc": chunks_per_doc},
-            "top_k": TOP_K,
-            "embedding": embedding,
-            "judge": judge,
-            "judge_label": judge_label,
-            "sample": {"total": len(total),
-                       "scored_per_run": sum(1 for it in total if it["expected_doc"]),
-                       "refusal_excluded_per_run": sum(1 for it in total if not it["expected_doc"])},
-            "definitions": {
-                "faithfulness": "RAGAS: supported claims / total claims in the generated answer, judged against the retrieved passages. None when the answer has no claims.",
-                "answer_relevancy": "RAGAS: mean cosine similarity between the original question and the questions the judge generates from the answer (bge-small-zh-v1.5 embeddings unless --embedding says otherwise). None when the judge generates no questions.",
-                "missed": "Non-refusal items whose retrieval returned nothing, so no answer exists to score.",
-                "errors": "Items excluded because an LLM call failed (generation or judging); recorded in details, never scored 0.",
-                "refusal_handling": "The 20 no_answer items are excluded from both denominators (refusing is a gate decision); refusal_correct/refusal_total are counted separately per mode.",
-                "fake_judge_warning": "With --judge fake, answers echo the passages and verdicts are lexical overlap, so faithfulness is expected near 1.0. That only proves the wiring; real numbers need --judge llm with a configured key.",
-            },
-            "modes": {},
-        }
-
+        results = _init_answer_results(
+            qa_path, embedding, judge, judge_label, chunks, chunks_per_doc)
     rewrite_settings = ([True] if rewrite_only else
                         [False, True] if rewrite_both else [False])
-    stop_all = False
-    for mode in modes:
-        for rw in rewrite_settings:
-            key = mode if not rw else f"{mode}+rewrite"
-            print(f"running answer metrics {key} (judge={judge}) ...", flush=True)
-            fh_values, ar_values = [], []
-            per_category = defaultdict(lambda: defaultdict(list))
-            n_scored = 0
-            missed = 0
-            errors = 0
-            refusal_correct = 0
-            refusal_total = 0
-            consec_429 = 0
-            stopped_early = False
-            stop_reason = None
-            details = []
-            for item in items:
-                history = _history_for(item, by_id, rw)
-                hits = search_fns[mode](item["question"], history)
-                if not item["expected_doc"]:
-                    refusal_total += 1
-                    refusal_correct += int(len(hits) == 0)
-                    continue
-                if not hits:
-                    missed += 1
-                    continue
-                passages = [{"doc_id": d["doc_id"], "chunk_id": d["chunk_id"],
-                             "text": d["text"]} for d, _ in hits]
-                try:
-                    if answer_client is not None:
-                        answer = generate_answer(
-                            item["question"], passages, client=answer_client)
-                    else:
-                        answer = generate_answer(item["question"], passages)
-                    scored = score_answer(
-                        item["question"], answer, passages, llm_judge, embed_fn)
-                except LLMError as e:
-                    errors += 1
-                    details.append({
-                        "id": item["id"], "category": item["category"],
-                        "error": str(e),
-                    })
-                    # Circuit breaker: 5 consecutive HTTP 429s means the
-                    # free tier is throttling the run. Stop instead of
-                    # hammering the API; partial results stay on disk.
-                    if "429" in str(e):
-                        consec_429 += 1
-                    else:
-                        consec_429 = 0
-                    if consec_429 >= 5:
-                        stopped_early = True
-                        stop_reason = ("stopped after 5 consecutive HTTP 429 "
-                                       "(free-tier rate limit); rerun later")
-                        stop_all = True
-                        break
-                    continue
-                n_scored += 1
-                fh_values.append(scored["faithfulness"])
-                ar_values.append(scored["answer_relevancy"])
-                per_category[item["category"]]["faithfulness"].append(scored["faithfulness"])
-                per_category[item["category"]]["answer_relevancy"].append(scored["answer_relevancy"])
-                details.append({
-                    "id": item["id"], "category": item["category"],
-                    "answer": answer,
-                    "faithfulness": scored["faithfulness"],
-                    "answer_relevancy": scored["answer_relevancy"],
-                    "n_claims": scored["n_claims"],
-                    "n_questions": scored["n_questions"],
-                })
-            results["modes"][key] = {
-                "judge": judge,
-                "rewrite": rw,
-                "n_scored": n_scored,
-                "missed": missed,
-                "errors": errors,
-                "refusal_correct": refusal_correct,
-                "refusal_total": refusal_total,
-                "stopped_early": stopped_early,
-                "stop_reason": stop_reason,
-                "faithfulness": _mean_or_none(fh_values),
-                "answer_relevancy": _mean_or_none(ar_values),
-                "per_category": {
-                    cat: {"n": len(vals["faithfulness"]),
-                          "faithfulness": _mean_or_none(vals["faithfulness"]),
-                          "answer_relevancy": _mean_or_none(vals["answer_relevancy"])}
-                    for cat, vals in sorted(per_category.items())
-                },
-                "details": details,
-            }
-            r = results["modes"][key]
-            print(f"  {key}: n={r['n_scored']} faithfulness={r['faithfulness']} "
-                  f"answer_relevancy={r['answer_relevancy']} missed={missed} "
-                  f"errors={errors} refusal={refusal_correct}/{refusal_total}"
-                  + (f" STOPPED EARLY: {stop_reason}" if stopped_early else ""),
-                  flush=True)
-            out_path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
-            if stop_all:
-                break
-        if stop_all:
-            break
-    print(f"wrote {out_path}")
+    _run_all_answer_modes(modes, rewrite_settings, items, by_id, search_fns,
+                          answer_client, llm_judge, embed_fn, judge,
+                          results, out_path)
+    logger.info("wrote %s", out_path)
     return results
 
 
@@ -704,6 +795,9 @@ def build_parser():
 
 
 if __name__ == "__main__":
+    # Progress used to be printed to stdout; it is logging now, so the CLI
+    # configures a handler here (library callers configure their own).
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     args = build_parser().parse_args()
     if args.answer_metrics:
         modes = ([m.strip() for m in args.modes.split(",") if m.strip()]
@@ -721,3 +815,4 @@ if __name__ == "__main__":
         run(embedding=args.embedding, out_path=Path(args.out), qa_path=Path(args.qa),
             modes=modes, rerank=args.rerank, rewrite_both=args.rewrite_both,
             limit=args.limit, candidate_k=args.candidate_k, start=args.start)
+

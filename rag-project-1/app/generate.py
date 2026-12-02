@@ -22,6 +22,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 
 SYSTEM_PROMPT = (
     "你是 RAG 问答助手。只根据下面提供的资料回答问题，不要使用资料以外的知识。"
@@ -34,20 +35,49 @@ class LLMError(Exception):
     """LLM call failed. The message never contains the API key."""
 
 
+class LLMHTTPError(LLMError):
+    """The endpoint answered with an HTTP error; carries the status code."""
+
+    def __init__(self, message, status_code=None):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class LLMConnectionError(LLMError):
+    """The request never reached the endpoint (DNS, connect, drop)."""
+
+
+class LLMResponseFormatError(LLMError):
+    """The endpoint answered, but not in the expected JSON shape."""
+
+
+class LLMEmptyAnswerError(LLMError):
+    """The endpoint answered with a null or blank content field."""
+
+
+class LLMNotConfiguredError(LLMError):
+    """No key / base URL / model is configured, so no call was made."""
+
+
+@dataclass
 class LLMConfig:
     """LLM settings from the environment; ``None`` fields mean unconfigured."""
 
-    def __init__(self, api_key=None, base_url=None, model=None):
-        self.api_key = api_key or os.environ.get("LLM_API_KEY") or None
-        self.base_url = (base_url or os.environ.get("LLM_BASE_URL") or "").rstrip("/")
-        self.model = model or os.environ.get("LLM_MODEL") or None
+    api_key: str | None = None
+    base_url: str | None = None
+    model: str | None = None
+
+    def __post_init__(self):
+        self.api_key = self.api_key or os.environ.get("LLM_API_KEY") or None
+        self.base_url = (self.base_url or os.environ.get("LLM_BASE_URL") or "").rstrip("/")
+        self.model = self.model or os.environ.get("LLM_MODEL") or None
 
     @property
     def configured(self):
         return bool(self.api_key and self.base_url and self.model)
 
 
-def build_messages(question, passages):
+def build_messages(question: str, passages: list) -> list:
     """Chat messages for one question over the retrieved passages.
 
     ``passages`` is a list of ``{"doc_id": ..., "chunk_id": ..., "text": ...}``.
@@ -69,10 +99,16 @@ class OpenAICompatibleClient:
         self.config = config or LLMConfig()
         self.timeout = timeout
 
-    def chat(self, messages):
+    def chat(self, messages: list) -> str:
         cfg = self.config
         if not cfg.configured:
-            raise LLMError("LLM 未配置：请在 .env 配好 LLM_API_KEY / LLM_BASE_URL / LLM_MODEL。")
+            raise LLMNotConfiguredError("LLM 未配置：请在 .env 配好 LLM_API_KEY / LLM_BASE_URL / LLM_MODEL。")
+        request = self._build_request(cfg, messages)
+        body = self._post(request)
+        return self._extract_content(body)
+
+    def _build_request(self, cfg: LLMConfig, messages: list) -> urllib.request.Request:
+        """POST request for one chat call (payload + auth header)."""
         payload = json.dumps(
             {
                 "model": cfg.model,
@@ -85,7 +121,7 @@ class OpenAICompatibleClient:
                 "max_tokens": 4096,
             }
         ).encode("utf-8")
-        req = urllib.request.Request(
+        return urllib.request.Request(
             f"{cfg.base_url}/chat/completions",
             data=payload,
             headers={
@@ -94,38 +130,45 @@ class OpenAICompatibleClient:
             },
             method="POST",
         )
+
+    def _post(self, request: urllib.request.Request) -> dict:
+        """One POST; HTTP failures become typed errors (no retry here)."""
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
+            with urllib.request.urlopen(request, timeout=self.timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", errors="replace")[:300]
-            raise LLMError(f"LLM 接口返回 HTTP {e.code}：{detail}") from e
+            raise LLMHTTPError(f"LLM 接口返回 HTTP {e.code}：{detail}",
+                               status_code=e.code) from e
         except (urllib.error.URLError, TimeoutError) as e:
-            raise LLMError(f"LLM 接口连接失败：{e}") from e
+            raise LLMConnectionError(f"LLM 接口连接失败：{e}") from e
+
+    def _extract_content(self, body: dict) -> str:
+        """Answer text from a parsed response body (empty -> error)."""
         try:
             content = body["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as e:
-            raise LLMError("LLM 接口返回格式异常：缺少 choices[0].message.content。") from e
+            raise LLMResponseFormatError("LLM 接口返回格式异常：缺少 choices[0].message.content。") from e
         if content is None:
             # Reasoning tokens can consume the whole output budget and
             # leave content null; that is a failed generation, not a
             # string to strip (None.strip() would crash the caller
             # with AttributeError instead of LLMError).
-            raise LLMError("LLM 返回空答案：content 为空，可能是推理 token 占满了输出预算。")
+            raise LLMEmptyAnswerError("LLM 返回空答案：content 为空，可能是推理 token 占满了输出预算。")
         return content.strip()
 
 
-def generate_answer(question, passages, client=None, config=None):
+def generate_answer(question: str, passages: list, client=None, config=None) -> str | None:
     """Generate an answer from retrieved passages, or ``None``.
 
     Returns ``None`` (without calling any LLM) when there are no
     passages or the LLM is not configured. Raises :class:`LLMError`
     when a configured LLM call fails, so the caller can fall back to
     returning the citations with an error note. An empty or blank
-    answer is also a failure, not an answer: it raises ``LLMError``
-    so the caller records it as an error instead of scoring an empty
-    string (the 2026-11-28 true RAGAS run counted 2 empty answers
-    as scored items with null metrics).
+    answer is also a failure, not an answer: it raises
+    :class:`LLMEmptyAnswerError` so the caller records it as an error
+    instead of scoring an empty string (the 2026-11-28 true RAGAS run
+    counted 2 empty answers as scored items with null metrics).
     """
     if not passages:
         return None
@@ -136,5 +179,5 @@ def generate_answer(question, passages, client=None, config=None):
         client = OpenAICompatibleClient(cfg)
     answer = client.chat(build_messages(question, passages))
     if answer is None or not str(answer).strip():
-        raise LLMError("LLM 返回空答案：可能是推理 token 占满了输出预算，请重试。")
+        raise LLMEmptyAnswerError("LLM 返回空答案：可能是推理 token 占满了输出预算，请重试。")
     return answer
