@@ -75,6 +75,7 @@ from app.gemini_client import VaultGeminiClient
 from app.cerebras_client import VaultCerebrasClient
 from app.siliconflow_client import VaultSiliconFlowClient
 from app.nvidia_client import VaultNvidiaClient
+from app.relay_client import VaultRelayClient
 from app.retrieval import (
     BM25,
     DEFAULT_CANDIDATE_K,
@@ -340,6 +341,17 @@ def run(embedding: str = "bge-small-zh-v1.5", out_path: Path = RESULTS_PATH, qa_
 #   5 consecutive HTTP 429s still stop the run (partial results are
 #   kept). An empty answer raises LLMError and is recorded as an
 #   error, not scored with null metrics.
+# - client_source="vault-relay": same as "vault" but over the Secure
+#   Vault connection custom.relay (the user's own Cloudflare Worker
+#   openrouter-relay, Workers AI @cf/qwen/qwen2.5-coder-32b-instruct,
+#   alias "qwen-coder-32b") via app/relay_client.py; a 2s delay is
+#   waited before every call. reasoning_effort is accepted but never
+#   sent: the model is not a reasoning model. Added 2026-12-04
+#   because Groq drops connections after a burst of ~12 calls and
+#   Zhipu drops them too; the relay is the free route that stays up.
+#   The original default "llama" (@cf/meta/llama-3.1-8b-instruct)
+#   was deprecated by Workers AI (502 on 2026-12-04); qwen-coder-32b
+#   was verified working the same day.
 # - client_source="vault-cerebras": same as "vault-gemini" but over the
 #   Secure Vault connection custom.cerebras (gpt-oss-120b, the same
 #   model as the Groq full run, so scores are directly comparable)
@@ -442,6 +454,7 @@ _VAULT_CLIENTS = {
     "vault-cerebras": ("VaultCerebrasClient", "custom.cerebras"),
     "vault-siliconflow": ("VaultSiliconFlowClient", "custom.siliconflow"),
     "vault-nvidia": ("VaultNvidiaClient", "custom.nvidia"),
+    "vault-relay": ("VaultRelayClient", "custom.relay"),
 }
 
 
@@ -459,7 +472,7 @@ def _make_vault_client(client_source: str, vault_kwargs: dict[str, Any], reasoni
     label = f"vault ({connection}, {client.model})"
     if reasoning_effort is not None:
         label += f", reasoning_effort={reasoning_effort}"
-        if client_source == "vault-nvidia":
+        if client_source in ("vault-nvidia", "vault-relay"):
             label += " (ignored by client)"
     return client, label
 
@@ -699,8 +712,8 @@ def run_answer_metrics(embedding: str = "bge-small-zh-v1.5",
                        model: str | None = None) -> dict[str, Any]:
     if judge not in ("fake", "llm"):
         raise ValueError(f"unknown judge: {judge!r} (expected 'fake' or 'llm')")
-    if client_source not in ("env", "vault", "vault-groq", "vault-gemini", "vault-cerebras", "vault-siliconflow", "vault-nvidia"):
-        raise ValueError(f"unknown client: {client_source!r} (expected 'env', 'vault', 'vault-groq', 'vault-gemini', 'vault-cerebras', 'vault-siliconflow' or 'vault-nvidia')")
+    if client_source not in ("env", "vault", "vault-groq", "vault-gemini", "vault-cerebras", "vault-siliconflow", "vault-nvidia", "vault-relay"):
+        raise ValueError(f"unknown client: {client_source!r} (expected 'env', 'vault', 'vault-groq', 'vault-gemini', 'vault-cerebras', 'vault-siliconflow', 'vault-nvidia' or 'vault-relay')")
     llm_judge, answer_client, judge_label = _select_answer_clients(
         judge, client_source, reasoning_effort, model)
     modes = list(modes) if modes else ["bm25"]
@@ -753,7 +766,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--judge", default="fake", choices=["fake", "llm"],
                         help="fake: deterministic stand-in, no key (smoke only); "
                              "llm: real judge over the configured LLM (.env)")
-    parser.add_argument("--client", default="env", choices=["env", "vault", "vault-groq", "vault-gemini", "vault-cerebras", "vault-siliconflow", "vault-nvidia"],
+    parser.add_argument("--client", default="env", choices=["env", "vault", "vault-groq", "vault-gemini", "vault-cerebras", "vault-siliconflow", "vault-nvidia", "vault-relay"],
                         help="with --judge llm: env reads the key from .env "
                              "(default); vault uses the Secure Vault "
                              "connection custom.zhipu (GLM-4.7-Flash) and "
@@ -764,7 +777,10 @@ def build_parser() -> argparse.ArgumentParser:
                              "(gpt-oss-120b) instead; vault-siliconflow uses "
                              "custom.siliconflow (Qwen/Qwen3-8B) instead; "
                              "vault-nvidia uses custom.nvidia "
-                             "(meta/llama-3.1-70b-instruct) instead")
+                             "(meta/llama-3.1-70b-instruct) instead; "
+                             "vault-relay uses custom.relay (the user's own "
+                             "Cloudflare Worker openrouter-relay, Workers AI "
+                             "llama-3.1-8b) instead")
     parser.add_argument("--model", default=None,
                         help="with --judge llm and a vault-* --client: "
                              "override the vault client's default model, "

@@ -71,7 +71,7 @@ class VaultGroqClient:
     once.
     """
 
-    def __init__(self, model: str = DEFAULT_MODEL, timeout: int = 180, delay: float = 2.0,
+    def __init__(self, model: str = DEFAULT_MODEL, timeout: int = 180, delay: float = 5.0,
                  max_retries: int = 3, backoff_base: float = 2.0, backoff_cap: float = 30.0,
                  reasoning_effort: Optional[str] = None) -> None:
         self.model = model
@@ -131,7 +131,7 @@ class VaultGroqClient:
         return request
 
     def _post_with_retries(self, request: urllib.request.Request) -> dict:
-        """POST once, retrying 429s; returns the parsed JSON body."""
+        """POST once, retrying 429s and dropped connections; returns the parsed JSON body."""
         for attempt in range(self.max_retries + 1):
             try:
                 with urllib.request.build_opener(NoRedirect()).open(request, timeout=self.timeout) as resp:
@@ -148,9 +148,16 @@ class VaultGroqClient:
                 # RemoteDisconnected etc. escape urllib unwrapped: do_open
                 # only wraps h.request(), not getresponse(), so a dropped
                 # connection surfaces as http.client.RemoteDisconnected
-                # (an OSError/HTTPException, not URLError). Convert it
-                # to LLMConnectionError so the eval driver counts it as
-                # one item error instead of the whole run dying on item 1.
+                # (an OSError/HTTPException, not URLError). Groq (or the
+                # proxy in front of it) drops the connection after a burst
+                # of consecutive calls, so a dropped connection is retried
+                # with the same backoff as a 429 instead of failing the
+                # item outright (2026-12-04: every chunk passed its first
+                # 2-3 items then lost the rest to RemoteDisconnected, while
+                # the same items passed when run alone).
+                if attempt < self.max_retries:
+                    time.sleep(min(self.backoff_base * (2 ** attempt), self.backoff_cap))
+                    continue
                 raise LLMConnectionError(f"{_LABEL} 接口连接失败：{e}") from e
         # Unreachable: the last attempt raises instead of continuing.
         raise LLMHTTPError(f"{_LABEL} 接口返回 HTTP 429：重试次数已用完。", status_code=429)

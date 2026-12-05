@@ -196,12 +196,34 @@ class TestVaultGroqClient(unittest.TestCase):
     def test_chat_remote_disconnected_raises_llm_error(self):
         client = _client_with_fake_transport(
             error=http.client.RemoteDisconnected(
-                "Remote end closed connection without response"))
+                "Remote end closed connection without response"),
+            backoff_base=0)
         try:
-            with self.assertRaises(LLMError) as ctx:
-                client.chat([{"role": "user", "content": "问"}])
+            with mock.patch("app.groq_client.time.sleep") as slept:
+                with self.assertRaises(LLMError) as ctx:
+                    client.chat([{"role": "user", "content": "问"}])
             self.assertIn("连接失败", str(ctx.exception))
-            self.assertEqual(len(client._opener.requests), 1)
+            # 1 initial attempt + 3 retries, then it gives up (same as 429).
+            self.assertEqual(len(client._opener.requests), 4)
+            self.assertEqual(slept.call_count, 3)
+        finally:
+            self._stop(client)
+
+    def test_chat_remote_disconnected_retried_then_succeeds(self):
+        # A dropped connection is retried like a 429 (2026-12-04: Groq
+        # drops the connection after a burst of consecutive calls, so a
+        # single disconnect must not lose the item).
+        client = _client_with_fake_transport(
+            body={"choices": [{"message": {"content": "答案文本"}}]},
+            error=[http.client.RemoteDisconnected(
+                "Remote end closed connection without response")],
+            backoff_base=0)
+        try:
+            with mock.patch("app.groq_client.time.sleep") as slept:
+                answer = client.chat([{"role": "user", "content": "问"}])
+            self.assertEqual(answer, "答案文本")
+            self.assertEqual(len(client._opener.requests), 2)
+            self.assertEqual(slept.call_count, 1)
         finally:
             self._stop(client)
 
@@ -213,7 +235,12 @@ class TestVaultGroqClient(unittest.TestCase):
         # (a generation call took 100.3s in the 2026-12-01 probe), and
         # 60s timed out 3 of 10 smoke items twice.
         self.assertEqual(client.timeout, 180)
-        self.assertEqual(client.delay, 2.0)
+        # 5.0s, not 2.0s: Groq (or the proxy in front of it) drops the
+        # connection after a burst of ~12 consecutive calls at 2s gaps
+        # (2026-12-04: every chunk passed its first 2-3 items then lost
+        # the rest to RemoteDisconnected); a wider gap keeps the burst
+        # below the drop threshold.
+        self.assertEqual(client.delay, 5.0)
         self.assertEqual(client.max_retries, 3)
         self.assertEqual(client.backoff_base, 2.0)
         self.assertEqual(client.backoff_cap, 30.0)
