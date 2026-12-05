@@ -25,6 +25,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from typing import Any, NoReturn
 
 sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
 from dynamic_credentials import add_surrogate_to_request, read_json_response
@@ -44,7 +45,7 @@ _LABEL = "智谱"
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args):
+    def redirect_request(self, *args: Any) -> NoReturn:
         raise RuntimeError("redirect refused, verify the endpoint")
 
 
@@ -60,8 +61,8 @@ class VaultZhipuClient:
     5-consecutive-429 circuit breaker remains the backstop.
     """
 
-    def __init__(self, model=DEFAULT_MODEL, timeout=60, delay=1.0,
-                 max_retries=3, backoff_base=2.0, backoff_cap=30.0):
+    def __init__(self, model: str = DEFAULT_MODEL, timeout: int = 60, delay: float = 1.0,
+                 max_retries: int = 3, backoff_base: float = 2.0, backoff_cap: float = 30.0) -> None:
         self.model = model
         self.timeout = timeout
         self.delay = delay
@@ -69,7 +70,7 @@ class VaultZhipuClient:
         self.backoff_base = backoff_base
         self.backoff_cap = backoff_cap
 
-    def _retry_wait(self, error, attempt):
+    def _retry_wait(self, error: urllib.error.HTTPError, attempt: int) -> float:
         """Seconds to wait before retry ``attempt`` (0-based) after a 429."""
         retry_after = None
         try:

@@ -26,8 +26,11 @@ The judge interface is pluggable:
 (both metrics ``None``) and never calls the judge -- the same rule as
 the refusal gate in /ask: no answer, no judgement.
 """
+from __future__ import annotations
+
 import json
 import re
+from typing import Any
 
 from app.generate import (
     LLMConfig,
@@ -68,7 +71,7 @@ RELEVANCY_USER_TEMPLATE = (
 )
 
 
-def _parse_json_list(text, what):
+def _parse_json_list(text: str, what: str) -> list[Any]:
     """Parse a judge reply as a JSON list; strip ```json fences first.
 
     Raises LLMResponseFormatError on any malformed output -- a judge
@@ -90,7 +93,7 @@ def _parse_json_list(text, what):
 class Judge:
     """Judge interface: claim verdicts + questions generated from an answer."""
 
-    def judge_claims(self, answer, passages):
+    def judge_claims(self, answer: str, passages: list[dict[str, Any]]) -> list[bool]:
         """One bool per claim in ``answer``; True = supported by passages.
 
         ``passages`` is a list of ``{"doc_id": ..., "chunk_id": ...,
@@ -99,7 +102,7 @@ class Judge:
         """
         raise NotImplementedError
 
-    def generate_questions(self, answer, n=N_GENERATED_QUESTIONS):
+    def generate_questions(self, answer: str, n: int = N_GENERATED_QUESTIONS) -> list[str]:
         """Up to ``n`` questions the answer would answer."""
         raise NotImplementedError
 
@@ -113,7 +116,7 @@ class FakeJudge(Judge):
     not that the judge understood anything. Real scores need LLMJudge.
     """
 
-    def judge_claims(self, answer, passages):
+    def judge_claims(self, answer: str, passages: list[dict[str, Any]]) -> list[bool]:
         context = " ".join(p["text"] for p in passages)
         context_tokens = set(_CONTENT_TOKEN_RE.findall(context))
         verdicts = []
@@ -124,7 +127,7 @@ class FakeJudge(Judge):
             verdicts.append(bool(tokens & context_tokens))
         return verdicts
 
-    def generate_questions(self, answer, n=N_GENERATED_QUESTIONS):
+    def generate_questions(self, answer: str, n: int = N_GENERATED_QUESTIONS) -> list[str]:
         return [
             f"关于「{s}」的问题是什么？"
             for s in split_sentences(answer)[:n]
@@ -140,22 +143,22 @@ class LLMJudge(Judge):
     input are as deterministic as the model allows.
     """
 
-    def __init__(self, client=None, config=None):
+    def __init__(self, client: Any | None = None, config: LLMConfig | None = None) -> None:
         self.client = client or OpenAICompatibleClient(config or LLMConfig())
 
-    def _ask(self, system, user):
+    def _ask(self, system: str, user: str) -> str:
         return self.client.chat([
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ])
 
     @staticmethod
-    def _context_text(passages):
+    def _context_text(passages: list[dict[str, Any]]) -> str:
         return "\n\n".join(
             f"[{p['doc_id']}:{p['chunk_id']}]\n{p['text']}" for p in passages
         )
 
-    def judge_claims(self, answer, passages):
+    def judge_claims(self, answer: str, passages: list[dict[str, Any]]) -> list[bool]:
         reply = self._ask(
             FAITHFULNESS_SYSTEM,
             FAITHFULNESS_USER_TEMPLATE.format(
@@ -169,7 +172,7 @@ class LLMJudge(Judge):
             verdicts.append(bool(item["supported"]))
         return verdicts
 
-    def generate_questions(self, answer, n=N_GENERATED_QUESTIONS):
+    def generate_questions(self, answer: str, n: int = N_GENERATED_QUESTIONS) -> list[str]:
         reply = self._ask(
             RELEVANCY_SYSTEM,
             RELEVANCY_USER_TEMPLATE.format(answer=answer, n=n),
@@ -179,7 +182,7 @@ class LLMJudge(Judge):
         return questions[:n]
 
 
-def _embed_texts(embed_fn, texts):
+def _embed_texts(embed_fn: Any, texts: list[str]) -> list[list[float]]:
     """Embed a list of texts with the project's embedding function.
 
     Prefers ``embed_query`` (bge applies its query instruction there,
@@ -190,7 +193,7 @@ def _embed_texts(embed_fn, texts):
     return embed(texts)
 
 
-def score_answer(question, answer, passages, judge, embed_fn):
+def score_answer(question: str, answer: str, passages: list[dict[str, Any]], judge: Judge, embed_fn: Any) -> dict[str, Any]:
     """Score one (question, answer, passages) triple with both metrics.
 
     Returns ``{"faithfulness": float|None, "answer_relevancy":

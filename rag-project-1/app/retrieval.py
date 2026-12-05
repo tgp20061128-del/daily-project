@@ -57,10 +57,14 @@ Top-1 accuracy are untouched; it only changes which chunks fill slots
 keeps 2 of its chunks -- the cap only prevents a single document from
 taking the whole answer window.
 """
+from __future__ import annotations
+
 import math
 import os
 import re
 from collections import Counter
+from pathlib import Path
+from typing import Any
 
 try:
     import jieba
@@ -105,7 +109,7 @@ MAX_CHUNKS_PER_DOC = 1
 DEFAULT_CANDIDATE_K = 10
 
 
-def diversify_ranking(ranked, top_k, max_per_doc=MAX_CHUNKS_PER_DOC):
+def diversify_ranking(ranked: list[tuple[dict[str, Any], float]], top_k: int, max_per_doc: int = MAX_CHUNKS_PER_DOC) -> list[tuple[dict[str, Any], float]]:
     """Per-document cap over a score-ordered ``[(doc, score), ...]`` list.
 
     Walk the ranking in order, taking a chunk while its document still
@@ -136,7 +140,7 @@ _NON_WORD_RE = re.compile(r"[^\w\u4e00-\u9fff]+")
 _NUMERIC_RE = re.compile(r"^\d+(\.\d+)?$")
 
 
-def _segments(text):
+def _segments(text: str) -> list[str]:
     """Word-level segments: jieba when available, char bigrams otherwise."""
     if jieba is not None:
         return jieba.lcut(text)
@@ -154,7 +158,7 @@ def _segments(text):
     return out
 
 
-def tokenize(text):
+def tokenize(text: str) -> list[str]:
     """Lowercased content tokens: segmented, stopwords/punctuation dropped."""
     out = []
     for tok in _segments(text):
@@ -167,7 +171,7 @@ def tokenize(text):
     return out
 
 
-def content_tokens(text):
+def content_tokens(text: str) -> list[str]:
     """Tokens that carry topical signal: length >= 2 after tokenization.
 
     Pure numbers (200, 0.7) are not topical vocabulary: a question asking
@@ -179,7 +183,7 @@ def content_tokens(text):
     return [t for t in tokenize(text) if len(t) >= 2 and not _NUMERIC_RE.fullmatch(t)]
 
 
-def rewrite_query(question, history=None):
+def rewrite_query(question: str, history: list[str] | None = None) -> str:
     """Expand an elliptical follow-up question with content words from history.
 
     ``history`` is prior question texts, oldest first. Content tokens
@@ -208,7 +212,7 @@ def rewrite_query(question, history=None):
     return question + " " + " ".join(extra)
 
 
-def gate_refuses(tokenized_docs, query, top_idx, vocab=None):
+def gate_refuses(tokenized_docs: list[list[str]], query: str, top_idx: int, vocab: dict[str, float] | set[str] | None = None) -> bool:
     """True when the top hit is too weak to answer the query.
 
     Rule 1: requires >= MIN_CONTENT_OVERLAP shared content tokens, or all
@@ -237,7 +241,7 @@ def gate_refuses(tokenized_docs, query, top_idx, vocab=None):
 
 
 class BM25:
-    def __init__(self, docs, k1=1.5, b=0.75):
+    def __init__(self, docs: list[dict[str, Any]], k1: float = 1.5, b: float = 0.75) -> None:
         self.docs = docs  # list of {"doc_id": str, "text": str}
         self.k1, self.b = k1, b
         self.tokenized = [tokenize(d["text"]) for d in docs]
@@ -250,7 +254,7 @@ class BM25:
         n = len(docs)
         self.idf = {t: math.log(1 + (n - c + 0.5) / (c + 0.5)) for t, c in df.items()}
 
-    def score(self, query):
+    def score(self, query: str) -> list[float]:
         q = tokenize(query)
         scores = []
         for i, toks in enumerate(self.tokenized):
@@ -267,11 +271,11 @@ class BM25:
             scores.append(s)
         return scores
 
-    def _refuse(self, query, top_idx):
+    def _refuse(self, query: str, top_idx: int) -> bool:
         """True when the top hit is too weak to answer the query."""
         return gate_refuses(self.tokenized, query, top_idx, vocab=self.idf)
 
-    def search(self, query, top_k=5, history=None, diversify=True, max_per_doc=MAX_CHUNKS_PER_DOC):
+    def search(self, query: str, top_k: int = 5, history: list[str] | None = None, diversify: bool = True, max_per_doc: int = MAX_CHUNKS_PER_DOC) -> list[tuple[dict[str, Any], float]]:
         """Top-k [(doc, score)] best first, or [] when the gate refuses.
 
         ``history`` (prior question texts) expands an elliptical
@@ -311,19 +315,19 @@ class Reranker:
 
     MODEL_NAME = "BAAI/bge-reranker-base"
 
-    def __init__(self, model_name=MODEL_NAME, device="cpu"):
+    def __init__(self, model_name: str = MODEL_NAME, device: str = "cpu") -> None:
         from sentence_transformers import CrossEncoder
 
         _sanitize_no_proxy_for_httpx()  # huggingface_hub also downloads via httpx
         self.model_name = model_name
         self._model = CrossEncoder(model_name, device=device)
 
-    def score(self, query, texts, batch_size=32):
+    def score(self, query: str, texts: list[str], batch_size: int = 32) -> list[float]:
         """Cross-encoder scores for [(query, text), ...], one per text."""
         pairs = [(query, t) for t in texts]
         return [float(s) for s in self._model.predict(pairs, batch_size=batch_size, show_progress_bar=False)]
 
-    def rerank(self, query, candidates):
+    def rerank(self, query: str, candidates: list[tuple[dict[str, Any], float]]) -> list[tuple[dict[str, Any], float]]:
         """Reorder [(doc, score), ...] by cross-encoder score, best first.
 
         Returns [(doc, reranker_score), ...]; the returned score replaces
@@ -340,7 +344,7 @@ class Reranker:
 _reranker = None
 
 
-def get_reranker():
+def get_reranker() -> Reranker:
     """Process-wide lazy singleton: loads the 1.1 GB model on first use."""
     global _reranker
     if _reranker is None:
@@ -348,7 +352,7 @@ def get_reranker():
     return _reranker
 
 
-def rerank(query, candidates, reranker=None):
+def rerank(query: str, candidates: list[tuple[dict[str, Any], float]], reranker: Any | None = None) -> list[tuple[dict[str, Any], float]]:
     """Reorder [(doc, score), ...] with the bge cross-encoder.
 
     Pass a ``reranker`` (any object with ``.rerank(query, candidates)``)
@@ -361,7 +365,7 @@ def rerank(query, candidates, reranker=None):
     return r.rerank(query, candidates)
 
 
-def _sanitize_no_proxy_for_httpx():
+def _sanitize_no_proxy_for_httpx() -> None:
     """Drop NO_PROXY entries httpx cannot parse.
 
     Chroma downloads its default embedding model with httpx, and httpx
@@ -400,7 +404,7 @@ class BGEEmbeddingFunction:
     MODEL_NAME = "BAAI/bge-small-zh-v1.5"
     QUERY_INSTRUCTION = "为这个句子生成表示以用于检索相关文章："
 
-    def __init__(self, model_name=MODEL_NAME):
+    def __init__(self, model_name: str = MODEL_NAME) -> None:
         from chromadb import EmbeddingFunction
         from sentence_transformers import SentenceTransformer
 
@@ -409,31 +413,31 @@ class BGEEmbeddingFunction:
         self._model = SentenceTransformer(model_name)
         EmbeddingFunction.register(self.__class__)
 
-    def _encode(self, input, query=False):
+    def _encode(self, input: list[str], query: bool = False) -> list[list[float]]:
         texts = [f"{self.QUERY_INSTRUCTION}{t}" if query else t for t in input]
         return self._model.encode(texts, normalize_embeddings=True, show_progress_bar=False).tolist()
 
-    def __call__(self, input):
+    def __call__(self, input: list[str]) -> list[list[float]]:
         return self._encode(input, query=False)
 
-    def embed_query(self, input):
+    def embed_query(self, input: list[str]) -> list[list[float]]:
         return self._encode(input, query=True)
 
-    def embed_documents(self, input):
+    def embed_documents(self, input: list[str]) -> list[list[float]]:
         return self._encode(input, query=False)
 
-    def name(self):
+    def name(self) -> str:
         return "bge-small-zh-v1.5"
 
-    def get_config(self):
+    def get_config(self) -> dict[str, str]:
         return {"model_name": self.model_name}
 
     @staticmethod
-    def build_from_config(config):
+    def build_from_config(config: dict[str, Any]) -> BGEEmbeddingFunction:
         return BGEEmbeddingFunction(model_name=config.get("model_name", BGEEmbeddingFunction.MODEL_NAME))
 
 
-def default_embedding_function(name="default"):
+def default_embedding_function(name: str = "default") -> Any:
     """Build an embedding function by name; also returns its collection suffix.
 
     - "default": Chroma's DefaultEmbeddingFunction (all-MiniLM-L6-v2, ONNX).
@@ -466,7 +470,7 @@ class VectorStore:
     COLLECTION_NAME = "rag-chunks"
     EMBEDDING_MODEL = "all-MiniLM-L6-v2"  # Chroma DefaultEmbeddingFunction (ONNX)
 
-    def __init__(self, docs, persist_dir, collection_name=None, embedding_function=None):
+    def __init__(self, docs: list[dict[str, Any]], persist_dir: str | Path, collection_name: str | None = None, embedding_function: Any | None = None) -> None:
         import chromadb
 
         _sanitize_no_proxy_for_httpx()
@@ -492,7 +496,7 @@ class VectorStore:
             )
         self._collection = col
 
-    def search_indices(self, query, top_k=5, history=None):
+    def search_indices(self, query: str, top_k: int = 5, history: list[str] | None = None) -> list[tuple[int, float]]:
         """Full ranking as [(chunk_index, distance)] ascending by distance."""
         query = rewrite_query(query, history)
         n = min(top_k, len(self.docs))
@@ -501,7 +505,7 @@ class VectorStore:
         res = self._collection.query(query_texts=[query], n_results=n)
         return [(self.index[cid], float(dist)) for cid, dist in zip(res["ids"][0], res["distances"][0])]
 
-    def search(self, query, top_k=5, history=None, diversify=True, max_per_doc=MAX_CHUNKS_PER_DOC):
+    def search(self, query: str, top_k: int = 5, history: list[str] | None = None, diversify: bool = True, max_per_doc: int = MAX_CHUNKS_PER_DOC) -> list[tuple[dict[str, Any], float]]:
         """[(doc, distance)] ranked nearest first. No refusal gate.
 
         With ``diversify`` (default), fetch a deeper candidate pool and
@@ -516,7 +520,7 @@ class VectorStore:
         return ranked
 
 
-def rrf_fuse(rankings, rrf_k=60):
+def rrf_fuse(rankings: list[list[int]], rrf_k: int = 60) -> list[tuple[int, float]]:
     """Reciprocal Rank Fusion over lists of chunk indices (best first).
 
     Score of a chunk = sum over lists of 1 / (rrf_k + rank), rank 1-based.
@@ -538,19 +542,19 @@ class HybridRetriever:
     RRF scores (not BM25 scores); only the ranking is meaningful.
     """
 
-    def __init__(self, bm25, vector_store, docs, rrf_k=60):
+    def __init__(self, bm25: BM25, vector_store: VectorStore, docs: list[dict[str, Any]], rrf_k: int = 60) -> None:
         self.bm25 = bm25
         self.vector_store = vector_store
         self.docs = docs
         self.rrf_k = rrf_k
 
-    def _fused_ranking(self, query):
+    def _fused_ranking(self, query: str) -> list[tuple[int, float]]:
         """Full RRF ranking as [(chunk_idx, rrf_score)] best first."""
         bm25_ranked = [i for i, s in sorted(enumerate(self.bm25.score(query)), key=lambda kv: -kv[1]) if s > 0]
         vec_ranked = [i for i, _ in self.vector_store.search_indices(query, top_k=len(self.docs))]
         return rrf_fuse([bm25_ranked, vec_ranked], self.rrf_k)
 
-    def search(self, query, top_k=5, history=None, diversify=True, max_per_doc=MAX_CHUNKS_PER_DOC):
+    def search(self, query: str, top_k: int = 5, history: list[str] | None = None, diversify: bool = True, max_per_doc: int = MAX_CHUNKS_PER_DOC) -> list[tuple[dict[str, Any], float]]:
         query = rewrite_query(query, history)
         fused = self._fused_ranking(query)
         if not fused:
@@ -562,8 +566,8 @@ class HybridRetriever:
             return diversify_ranking(ranked, top_k, max_per_doc)
         return ranked[:top_k]
 
-    def search_with_rerank(self, query, top_k=3, candidate_k=DEFAULT_CANDIDATE_K, reranker=None, history=None,
-                           diversify=True, max_per_doc=MAX_CHUNKS_PER_DOC):
+    def search_with_rerank(self, query: str, top_k: int = 3, candidate_k: int = DEFAULT_CANDIDATE_K, reranker: Any | None = None, history: list[str] | None = None,
+                           diversify: bool = True, max_per_doc: int = MAX_CHUNKS_PER_DOC) -> list[tuple[dict[str, Any], float]]:
         """Hybrid RRF top-``candidate_k``, then cross-encoder rerank to top_k.
 
         The refusal gate is applied to the fused top-1 chunk BEFORE

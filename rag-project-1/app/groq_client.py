@@ -34,6 +34,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from typing import Any, NoReturn, Optional
 
 sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
 from dynamic_credentials import add_surrogate_to_request, read_json_response
@@ -57,7 +58,7 @@ _LABEL = "Groq"
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args):
+    def redirect_request(self, *args: Any) -> NoReturn:
         raise RuntimeError("redirect refused, verify the endpoint")
 
 
@@ -70,9 +71,9 @@ class VaultGroqClient:
     once.
     """
 
-    def __init__(self, model=DEFAULT_MODEL, timeout=180, delay=2.0,
-                 max_retries=3, backoff_base=2.0, backoff_cap=30.0,
-                 reasoning_effort=None):
+    def __init__(self, model: str = DEFAULT_MODEL, timeout: int = 180, delay: float = 2.0,
+                 max_retries: int = 3, backoff_base: float = 2.0, backoff_cap: float = 30.0,
+                 reasoning_effort: Optional[str] = None) -> None:
         self.model = model
         self.timeout = timeout
         self.delay = delay
@@ -84,7 +85,7 @@ class VaultGroqClient:
         # 2026-12-01 because a plain "ping" took 159.5s at default.
         self.reasoning_effort = reasoning_effort
 
-    def _retry_wait(self, error, attempt):
+    def _retry_wait(self, error: urllib.error.HTTPError, attempt: int) -> float:
         """Seconds to wait before retry ``attempt`` (0-based) after a 429."""
         retry_after = None
         try:

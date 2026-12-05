@@ -30,7 +30,9 @@ import argparse
 import json
 import logging
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from app.ingest import build_index
 from app.retrieval import (
@@ -54,11 +56,11 @@ TOP_K = 3
 logger = logging.getLogger(__name__)
 
 
-def _load_items(qa_path=QA_PATH):
+def _load_items(qa_path: Path = QA_PATH) -> list[dict[str, Any]]:
     return [json.loads(line) for line in qa_path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def _history_for(item, by_id, rewrite):
+def _history_for(item: dict[str, Any], by_id: dict[str, dict[str, Any]], rewrite: bool) -> list[str]:
     """History texts for one item: follow_up_to chain, oldest first.
 
     Only multi_turn items carry follow_up_to (in this eval set the chain
@@ -79,7 +81,9 @@ def _history_for(item, by_id, rewrite):
     return list(reversed(chain))
 
 
-def _run_mode(search_fn, items, by_id, rewrite=False):
+def _run_mode(search_fn: Callable[[str, list[str]], list[tuple[dict[str, str], float]]],
+               items: list[dict[str, Any]], by_id: dict[str, dict[str, Any]],
+               rewrite: bool = False) -> dict[str, Any]:
     """search_fn(question, history) -> [(doc, score), ...] (top_k)."""
     per_category = defaultdict(lambda: {"total": 0, "correct": 0})
     details = []
@@ -118,7 +122,7 @@ def _run_mode(search_fn, items, by_id, rewrite=False):
     }
 
 
-def _dir_size_mb(path):
+def _dir_size_mb(path: Path) -> float | None:
     """Disk usage in MB, counting each inode once (HF cache hardlinks blobs
     into snapshots/, so a naive sum double-counts)."""
     if not path.exists():
@@ -134,7 +138,7 @@ def _dir_size_mb(path):
     return round(total / 1e6, 1)
 
 
-def _embedding_info(embedding_name):
+def _embedding_info(embedding_name: str) -> dict[str, Any]:
     if embedding_name == "bge-small-zh-v1.5":
         cache_dir = Path.home() / ".cache" / "huggingface" / "hub" / "models--BAAI--bge-small-zh-v1.5"
         return {
@@ -155,8 +159,9 @@ def _embedding_info(embedding_name):
     }
 
 
-def run(embedding="default", out_path=RESULTS_PATH, qa_path=QA_PATH, rerank=False, rewrite=False,
-        diversify=True, max_per_doc=2, candidate_k=DEFAULT_CANDIDATE_K):
+def run(embedding: str = "default", out_path: Path = RESULTS_PATH, qa_path: Path = QA_PATH, rerank: bool = False,
+        rewrite: bool = False, diversify: bool = True, max_per_doc: int = 2,
+        candidate_k: int = DEFAULT_CANDIDATE_K) -> dict[str, Any]:
     items = _load_items(qa_path)
     by_id = {it["id"]: it for it in items}
     n_history = sum(1 for it in items if _history_for(it, by_id, rewrite))
@@ -167,7 +172,7 @@ def run(embedding="default", out_path=RESULTS_PATH, qa_path=QA_PATH, rerank=Fals
     hybrid = HybridRetriever(bm25, vector_store, chunks)
     reranker = get_reranker() if rerank else None
 
-    def vector_search(question, history=None):
+    def vector_search(question: str, history: list[str] | None = None) -> list[tuple[dict[str, str], float]]:
         ranked = vector_store.search(question, top_k=TOP_K, history=history,
                                      diversify=diversify, max_per_doc=max_per_doc)
         if not ranked:

@@ -14,6 +14,7 @@ unchanged from before hybrid was added):
   first use; the other modes never touch it.
 """
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI
 from pydantic import BaseModel
@@ -30,21 +31,21 @@ _vector_store = None
 _hybrid = None
 
 
-def get_bm25():
+def get_bm25() -> BM25:
     global _bm25
     if _bm25 is None:
         _bm25 = BM25(build_index())
     return _bm25
 
 
-def get_vector_store():
+def get_vector_store() -> VectorStore:
     global _vector_store
     if _vector_store is None:
         _vector_store = VectorStore(build_index(), CHROMA_DIR)
     return _vector_store
 
 
-def get_hybrid():
+def get_hybrid() -> HybridRetriever:
     global _hybrid
     if _hybrid is None:
         bm25 = get_bm25()
@@ -69,12 +70,12 @@ class AskRequest(BaseModel):
 
 
 @app.get("/health")
-def health():
+def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
 @app.post("/ask")
-def ask(req: AskRequest):
+def ask(req: AskRequest) -> dict[str, Any]:
     mode = req.mode.lower()
     history = req.history or []
     if mode == "bm25":
@@ -122,7 +123,7 @@ def ask(req: AskRequest):
 
 
 @app.post("/ingest")
-def ingest():
+def ingest() -> dict[str, int]:
     global _bm25, _vector_store, _hybrid
     _bm25 = None
     _vector_store = None

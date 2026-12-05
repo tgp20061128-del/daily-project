@@ -38,7 +38,7 @@ class LLMError(Exception):
 class LLMHTTPError(LLMError):
     """The endpoint answered with an HTTP error; carries the status code."""
 
-    def __init__(self, message, status_code=None):
+    def __init__(self, message: str, status_code: int | None = None) -> None:
         super().__init__(message)
         self.status_code = status_code
 
@@ -67,17 +67,17 @@ class LLMConfig:
     base_url: str | None = None
     model: str | None = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         self.api_key = self.api_key or os.environ.get("LLM_API_KEY") or None
         self.base_url = (self.base_url or os.environ.get("LLM_BASE_URL") or "").rstrip("/")
         self.model = self.model or os.environ.get("LLM_MODEL") or None
 
     @property
-    def configured(self):
+    def configured(self) -> bool:
         return bool(self.api_key and self.base_url and self.model)
 
 
-def build_messages(question: str, passages: list) -> list:
+def build_messages(question: str, passages: list[dict[str, str]]) -> list[dict[str, str]]:
     """Chat messages for one question over the retrieved passages.
 
     ``passages`` is a list of ``{"doc_id": ..., "chunk_id": ..., "text": ...}``.
@@ -95,11 +95,11 @@ def build_messages(question: str, passages: list) -> list:
 class OpenAICompatibleClient:
     """Minimal OpenAI-compatible ``/chat/completions`` client (stdlib only)."""
 
-    def __init__(self, config=None, timeout=30):
+    def __init__(self, config: LLMConfig | None = None, timeout: int = 30) -> None:
         self.config = config or LLMConfig()
         self.timeout = timeout
 
-    def chat(self, messages: list) -> str:
+    def chat(self, messages: list[dict[str, str]]) -> str:
         cfg = self.config
         if not cfg.configured:
             raise LLMNotConfiguredError("LLM 未配置：请在 .env 配好 LLM_API_KEY / LLM_BASE_URL / LLM_MODEL。")
@@ -107,7 +107,7 @@ class OpenAICompatibleClient:
         body = self._post(request)
         return self._extract_content(body)
 
-    def _build_request(self, cfg: LLMConfig, messages: list) -> urllib.request.Request:
+    def _build_request(self, cfg: LLMConfig, messages: list[dict[str, str]]) -> urllib.request.Request:
         """POST request for one chat call (payload + auth header)."""
         payload = json.dumps(
             {
@@ -158,7 +158,9 @@ class OpenAICompatibleClient:
         return content.strip()
 
 
-def generate_answer(question: str, passages: list, client=None, config=None) -> str | None:
+def generate_answer(question: str, passages: list[dict[str, str]],
+                    client: OpenAICompatibleClient | None = None,
+                    config: LLMConfig | None = None) -> str | None:
     """Generate an answer from retrieved passages, or ``None``.
 
     Returns ``None`` (without calling any LLM) when there are no

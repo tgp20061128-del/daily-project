@@ -47,15 +47,16 @@ gate decision, not a retrieval result. They are counted separately
 
 import math
 import re
+from collections.abc import Sequence
 
 TOP_K = 3
 
 
-def _is_relevant(doc_id, expected_doc):
+def _is_relevant(doc_id: str, expected_doc: str) -> bool:
     return bool(expected_doc) and doc_id == expected_doc
 
 
-def context_precision(retrieved_doc_ids, expected_doc):
+def context_precision(retrieved_doc_ids: list[str], expected_doc: str) -> float:
     """RAGAS Context Precision over a ranked list of doc ids.
 
     retrieved_doc_ids: doc ids in rank order (best first).
@@ -74,7 +75,7 @@ def context_precision(retrieved_doc_ids, expected_doc):
     return weighted_sum / relevant_so_far
 
 
-def context_recall(retrieved_doc_ids, expected_doc, n_chunks_in_doc):
+def context_recall(retrieved_doc_ids: list[str], expected_doc: str, n_chunks_in_doc: int) -> float | None:
     """RAGAS Context Recall: relevant chunks retrieved / chunks in doc.
 
     n_chunks_in_doc is the total chunk count of the expected doc.
@@ -90,14 +91,14 @@ def context_recall(retrieved_doc_ids, expected_doc, n_chunks_in_doc):
     return retrieved_relevant / n_chunks_in_doc
 
 
-def max_recall_at_k(n_chunks_in_doc, k=TOP_K):
+def max_recall_at_k(n_chunks_in_doc: int, k: int = TOP_K) -> float:
     """Ceiling of context_recall at top-k: min(k, N) / N."""
     if n_chunks_in_doc <= 0:
         return 0.0
     return min(k, n_chunks_in_doc) / n_chunks_in_doc
 
 
-def reciprocal_rank(retrieved_doc_ids, expected_doc):
+def reciprocal_rank(retrieved_doc_ids: list[str], expected_doc: str) -> float:
     """MRR contribution: 1 / rank of the first relevant chunk, else 0."""
     if not expected_doc:
         return 0.0
@@ -107,7 +108,7 @@ def reciprocal_rank(retrieved_doc_ids, expected_doc):
     return 0.0
 
 
-def hit_at_k(retrieved_doc_ids, expected_doc, k):
+def hit_at_k(retrieved_doc_ids: list[str], expected_doc: str, k: int) -> bool:
     """True when a relevant chunk appears within the first k results."""
     if not expected_doc:
         return False
@@ -127,7 +128,7 @@ _CITATION_RE = re.compile(r"\[[^\[\]]+:[^\[\]]+\]")
 _SENTENCE_SPLIT_RE = re.compile(r"[。！？；\n]+|[.!?;]\s+")
 
 
-def split_sentences(text):
+def split_sentences(text: str | None) -> list[str]:
     """Split an answer into claim-sized sentences.
 
     Splits on Chinese sentence terminators (。！？；) and newlines, plus
@@ -143,7 +144,7 @@ def split_sentences(text):
     return [s.strip() for s in _SENTENCE_SPLIT_RE.split(cleaned) if s.strip()]
 
 
-def faithfulness(verdicts):
+def faithfulness(verdicts: list[bool]) -> float | None:
     """RAGAS Faithfulness: supported claims / total claims.
 
     ``verdicts`` is a list of bools, one per claim in the answer.
@@ -155,7 +156,7 @@ def faithfulness(verdicts):
     return sum(1 for v in verdicts if v) / len(verdicts)
 
 
-def cosine_similarity(a, b):
+def cosine_similarity(a: Sequence[float], b: Sequence[float]) -> float:
     """Cosine similarity of two embedding vectors, in [-1, 1].
 
     Returns 0.0 when either vector is all zeros (no direction to
@@ -174,7 +175,7 @@ def cosine_similarity(a, b):
     return float(dot / (na * nb))
 
 
-def answer_relevancy(similarities):
+def answer_relevancy(similarities: list[float]) -> float | None:
     """RAGAS Answer Relevancy: mean cosine similarity of the questions
     the judge generated from the answer against the original question.
 

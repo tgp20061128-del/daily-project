@@ -36,12 +36,15 @@ and LLMJudge over the configured LLM (.env); it fails fast when the
 LLM is not configured and costs 3 LLM calls per scored item.
 Output goes to eval/results_ragas_answers.json by default.
 """
+from __future__ import annotations
+
 import argparse
 import json
 import logging
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
+from typing import Any, Callable
 
 from app.evaluate import _history_for, _load_items
 from app.generate import (
@@ -94,7 +97,7 @@ logger = logging.getLogger(__name__)
 ALL_MODES = ["bm25", "vector", "hybrid", "hybrid_rerank"]
 
 
-def _slice_items(items, start=0, limit=None):
+def _slice_items(items: list[dict[str, Any]], start: int = 0, limit: int | None = None) -> list[dict[str, Any]]:
     """Slice ``items[start:start+limit]`` for chunked runs.
 
     ``limit=None`` means "to the end". Negative ``start``/``limit`` is
@@ -115,9 +118,9 @@ def _slice_items(items, start=0, limit=None):
     return items[start:start + limit]
 
 
-def _vector_search_fn(vector_store, bm25):
+def _vector_search_fn(vector_store: VectorStore | None, bm25: BM25) -> Callable[[str, list[str]], list[tuple[dict[str, Any], float]]]:
     """Gated vector search: same gate as /ask (empty list = refused)."""
-    def vector_search(question, history=None):
+    def vector_search(question: str, history: list[str] | None = None) -> list[tuple[dict[str, Any], float]]:
         ranked = vector_store.search(question, top_k=TOP_K, history=history)
         if not ranked:
             return []
@@ -128,7 +131,7 @@ def _vector_search_fn(vector_store, bm25):
     return vector_search
 
 
-def _setup_retrieval(embedding, rerank, modes, candidate_k=DEFAULT_CANDIDATE_K):
+def _setup_retrieval(embedding: str, rerank: bool, modes: list[str], candidate_k: int = DEFAULT_CANDIDATE_K) -> tuple[list[dict[str, Any]], dict[str, int], dict[str, Callable[[str, list[str]], list[tuple[dict[str, Any], float]]]]]:
     """Build retrievers + gated search fns shared by both drivers.
 
     Returns ``(chunks, chunks_per_doc, search_fns)``. The vector store
@@ -159,7 +162,7 @@ def _setup_retrieval(embedding, rerank, modes, candidate_k=DEFAULT_CANDIDATE_K):
     return chunks, chunks_per_doc, search_fns
 
 
-def _score_one(item, search_fn, history, chunks_per_doc):
+def _score_one(item: dict[str, Any], search_fn: Callable[[str, list[str]], list[tuple[dict[str, Any], float]]], history: list[str], chunks_per_doc: dict[str, int]) -> tuple[list[str], dict[str, float]]:
     """RAGAS metrics for one scored (non-refusal) item.
 
     Returns ``(hit_docs, values)`` where values holds the six
@@ -178,8 +181,8 @@ def _score_one(item, search_fn, history, chunks_per_doc):
     }
 
 
-def _finish_scores(sums, per_category, per_category_n, n_scored,
-                   refusal_correct, refusal_total, details, rewrite):
+def _finish_scores(sums: dict[str, float], per_category: dict[str, dict[str, float]], per_category_n: Counter[str], n_scored: int,
+                   refusal_correct: int, refusal_total: int, details: list[dict[str, Any]], rewrite: bool) -> dict[str, Any]:
     """Mean metrics + per-category means + the _score_items result dict."""
     metrics = {k: round(v / n_scored, 4) if n_scored else None for k, v in sums.items()}
     per_cat = {
@@ -198,7 +201,7 @@ def _finish_scores(sums, per_category, per_category_n, n_scored,
     }
 
 
-def _score_items(search_fn, items, by_id, chunks_per_doc, rewrite=False):
+def _score_items(search_fn: Callable[[str, list[str]], list[tuple[dict[str, Any], float]]], items: list[dict[str, Any]], by_id: dict[str, dict[str, Any]], chunks_per_doc: dict[str, int], rewrite: bool = False) -> dict[str, Any]:
     """Score one mode: RAGAS metrics over non-refusal items + refusal count.
 
     search_fn(question, history) -> [(doc, score), ...] (top_k), already
@@ -236,7 +239,7 @@ def _score_items(search_fn, items, by_id, chunks_per_doc, rewrite=False):
                           refusal_correct, refusal_total, details, rewrite)
 
 
-def _results_skeleton(qa_path, embedding, chunks, chunks_per_doc):
+def _results_skeleton(qa_path: str | Path, embedding: str, chunks: list[dict[str, Any]], chunks_per_doc: dict[str, int]) -> dict[str, Any]:
     """Fresh results dict for a retrieval run (no previous file)."""
     total = _load_items(qa_path)
     return {
@@ -265,7 +268,7 @@ def _results_skeleton(qa_path, embedding, chunks, chunks_per_doc):
     }
 
 
-def _run_mode_setting(results, key, search_fn, items, by_id, chunks_per_doc, rw, out_path):
+def _run_mode_setting(results: dict[str, Any], key: str, search_fn: Callable[[str, list[str]], list[tuple[dict[str, Any], float]]], items: list[dict[str, Any]], by_id: dict[str, dict[str, Any]], chunks_per_doc: dict[str, int], rw: bool, out_path: Path) -> None:
     """Score one mode+rewrite setting, log it, and persist the file."""
     logger.info("[%s] running ...", key)
     results["modes"][key] = _score_items(
@@ -281,9 +284,9 @@ def _run_mode_setting(results, key, search_fn, items, by_id, chunks_per_doc, rw,
     out_path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def run(embedding="bge-small-zh-v1.5", out_path=RESULTS_PATH, qa_path=QA_PATH,
-        modes=None, rerank=False, rewrite_both=True, limit=None,
-        candidate_k=DEFAULT_CANDIDATE_K, start=0):
+def run(embedding: str = "bge-small-zh-v1.5", out_path: Path = RESULTS_PATH, qa_path: Path = QA_PATH,
+        modes: list[str] | None = None, rerank: bool = False, rewrite_both: bool = True, limit: int | None = None,
+        candidate_k: int = DEFAULT_CANDIDATE_K, start: int = 0) -> dict[str, Any]:
     modes = list(modes) if modes else ["bm25", "vector", "hybrid"]
     if rerank and "hybrid_rerank" not in modes:
         modes.append("hybrid_rerank")
@@ -378,7 +381,7 @@ _PASSAGE_RE = re.compile(r"\[(?P<doc>[^\]:\[]+):(?P<chunk>[^\]\[]+)\]\n")
 _SENTENCE_END_RE = re.compile(r"(?<=[。！？；])\s*")
 
 
-def _first_sentence(text):
+def _first_sentence(text: str) -> str:
     """First sentence of ``text``, keeping its terminator.
 
     The terminator matters: the judge re-splits the echo answer into
@@ -403,7 +406,7 @@ class PassageEchoClient:
     real result. No network, no key, deterministic.
     """
 
-    def chat(self, messages):
+    def chat(self, messages: list[dict[str, Any]]) -> str:
         user = next((m["content"] for m in messages if m["role"] == "user"), "")
         parts = []
         matches = list(_PASSAGE_RE.finditer(user))
@@ -423,7 +426,7 @@ class PassageEchoClient:
         return " ".join(parts) if parts else "资料中没有相关内容。"
 
 
-def _mean_or_none(values):
+def _mean_or_none(values: list[float | None]) -> float | None:
     vals = [v for v in values if v is not None]
     return round(sum(vals) / len(vals), 4) if vals else None
 
@@ -442,7 +445,7 @@ _VAULT_CLIENTS = {
 }
 
 
-def _make_vault_client(client_source, vault_kwargs, reasoning_effort):
+def _make_vault_client(client_source: str, vault_kwargs: dict[str, Any], reasoning_effort: str | None) -> tuple[Any, str]:
     """Vault client + judge label for a vault-* client_source.
 
     The key lives only in the Secure Vault; the adapter sends it via
@@ -461,7 +464,7 @@ def _make_vault_client(client_source, vault_kwargs, reasoning_effort):
     return client, label
 
 
-def _select_answer_clients(judge, client_source, reasoning_effort, model):
+def _select_answer_clients(judge: str, client_source: str, reasoning_effort: str | None, model: str | None) -> tuple[FakeJudge | LLMJudge, Any | None, str]:
     """(llm_judge, answer_client, judge_label) for the requested judge.
 
     judge="fake" needs no key; judge="llm" with a vault-* source uses
@@ -484,7 +487,7 @@ def _select_answer_clients(judge, client_source, reasoning_effort, model):
     return FakeJudge(), PassageEchoClient(), "fake (deterministic stand-in, no key, no network)"
 
 
-def _load_answer_results(out_path, judge):
+def _load_answer_results(out_path: Path, judge: str) -> dict[str, Any] | None:
     """Previous answer-metrics results, or None.
 
     Merge only with a previous run made by the same judge: fake and
@@ -496,7 +499,7 @@ def _load_answer_results(out_path, judge):
     return results if results.get("judge") == judge else None
 
 
-def _init_answer_results(qa_path, embedding, judge, judge_label, chunks, chunks_per_doc):
+def _init_answer_results(qa_path: str | Path, embedding: str, judge: str, judge_label: str, chunks: list[dict[str, Any]], chunks_per_doc: dict[str, int]) -> dict[str, Any]:
     """Fresh results dict for an answer-metrics run (or a new judge)."""
     total = _load_items(qa_path)
     return {
@@ -528,7 +531,7 @@ def _init_answer_results(qa_path, embedding, judge, judge_label, chunks, chunks_
     }
 
 
-def _rate_limit_breaker(error, consec_429, limit=5):
+def _rate_limit_breaker(error: LLMError, consec_429: int, limit: int = 5) -> tuple[int, bool, str | None]:
     """429 circuit breaker: (new count, stop?, reason).
 
     Five consecutive HTTP 429s mean the free tier is throttling the
@@ -546,7 +549,7 @@ def _rate_limit_breaker(error, consec_429, limit=5):
     return consec_429, False, None
 
 
-def _score_one_answer(item, mode, rw, search_fns, by_id, answer_client, llm_judge, embed_fn):
+def _score_one_answer(item: dict[str, Any], mode: str, rw: bool, search_fns: dict[str, Callable[[str, list[str]], list[tuple[dict[str, Any], float]]]], by_id: dict[str, dict[str, Any]], answer_client: Any | None, llm_judge: FakeJudge | LLMJudge, embed_fn: Any) -> tuple[str, Any]:
     """One item: retrieve, generate, judge.
 
     Returns ("refusal", 0/1), ("missed", None) or ("scored", (answer,
@@ -569,7 +572,7 @@ def _score_one_answer(item, mode, rw, search_fns, by_id, answer_client, llm_judg
     return "scored", (answer, scored)
 
 
-def _record_scored(item, answer, scored, acc, fh_values, ar_values, per_category, details):
+def _record_scored(item: dict[str, Any], answer: str, scored: dict[str, Any], acc: dict[str, int], fh_values: list[float | None], ar_values: list[float | None], per_category: dict[str, dict[str, list[float | None]]], details: list[dict[str, Any]]) -> None:
     """Fold one scored item into the running totals."""
     acc["n_scored"] += 1
     fh_values.append(scored["faithfulness"])
@@ -586,8 +589,8 @@ def _record_scored(item, answer, scored, acc, fh_values, ar_values, per_category
     })
 
 
-def _mode_entry(judge, rw, acc, stopped_early, stop_reason,
-                fh_values, ar_values, per_category, details):
+def _mode_entry(judge: str, rw: bool, acc: dict[str, int], stopped_early: bool, stop_reason: str | None,
+                fh_values: list[float | None], ar_values: list[float | None], per_category: dict[str, dict[str, list[float | None]]], details: list[dict[str, Any]]) -> dict[str, Any]:
     """The results["modes"][key] entry for one finished mode setting."""
     return {
         "judge": judge,
@@ -611,7 +614,7 @@ def _mode_entry(judge, rw, acc, stopped_early, stop_reason,
     }
 
 
-def _record_answer_error(item, error, acc, details):
+def _record_answer_error(item: dict[str, Any], error: LLMError, acc: dict[str, int], details: list[dict[str, Any]]) -> tuple[bool, str | None]:
     """Fold one failed item into the running totals.
 
     Returns (stop, reason): the 429 breaker trips after 5 consecutive
@@ -627,8 +630,8 @@ def _record_answer_error(item, error, acc, details):
     return stop, reason
 
 
-def _run_answer_mode(key, mode, rw, items, by_id, search_fns,
-                     answer_client, llm_judge, embed_fn, judge):
+def _run_answer_mode(key: str, mode: str, rw: bool, items: list[dict[str, Any]], by_id: dict[str, dict[str, Any]], search_fns: dict[str, Callable[[str, list[str]], list[tuple[dict[str, Any], float]]]],
+                     answer_client: Any | None, llm_judge: FakeJudge | LLMJudge, embed_fn: Any, judge: str) -> tuple[dict[str, Any], bool]:
     """Score one mode+rewrite setting; returns (entry, stopped_early)."""
     fh_values, ar_values = [], []
     per_category = defaultdict(lambda: defaultdict(list))
@@ -667,9 +670,9 @@ def _run_answer_mode(key, mode, rw, items, by_id, search_fns,
     return entry, stopped_early
 
 
-def _run_all_answer_modes(modes, rewrite_settings, items, by_id, search_fns,
-                          answer_client, llm_judge, embed_fn, judge,
-                          results, out_path):
+def _run_all_answer_modes(modes: list[str], rewrite_settings: list[bool], items: list[dict[str, Any]], by_id: dict[str, dict[str, Any]], search_fns: dict[str, Callable[[str, list[str]], list[tuple[dict[str, Any], float]]]],
+                          answer_client: Any | None, llm_judge: FakeJudge | LLMJudge, embed_fn: Any, judge: str,
+                          results: dict[str, Any], out_path: Path) -> None:
     """Score every mode+rewrite setting, persisting after each one.
 
     Stops early when a mode trips the 429 breaker; partial results
@@ -688,12 +691,12 @@ def _run_all_answer_modes(modes, rewrite_settings, items, by_id, search_fns,
                 return
 
 
-def run_answer_metrics(embedding="bge-small-zh-v1.5",
-                       out_path=RESULTS_ANSWERS_PATH, qa_path=QA_PATH,
-                       modes=None, limit=None, judge="fake",
-                       rewrite_both=True, client_source="env",
-                       start=0, rewrite_only=False, reasoning_effort=None,
-                       model=None):
+def run_answer_metrics(embedding: str = "bge-small-zh-v1.5",
+                       out_path: Path = RESULTS_ANSWERS_PATH, qa_path: Path = QA_PATH,
+                       modes: list[str] | None = None, limit: int | None = None, judge: str = "fake",
+                       rewrite_both: bool = True, client_source: str = "env",
+                       start: int = 0, rewrite_only: bool = False, reasoning_effort: str | None = None,
+                       model: str | None = None) -> dict[str, Any]:
     if judge not in ("fake", "llm"):
         raise ValueError(f"unknown judge: {judge!r} (expected 'fake' or 'llm')")
     if client_source not in ("env", "vault", "vault-groq", "vault-gemini", "vault-cerebras", "vault-siliconflow", "vault-nvidia"):
@@ -721,7 +724,7 @@ def run_answer_metrics(embedding="bge-small-zh-v1.5",
     return results
 
 
-def build_parser():
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="RAGAS-style evaluation: retrieval metrics (no LLM) and answer metrics (faithfulness / answer relevancy, judge-gated).")
     parser.add_argument("--embedding", default="bge-small-zh-v1.5",
                         choices=["default", "bge-small-zh-v1.5"])

@@ -14,7 +14,7 @@ DOCS_DIR = BASE / "data" / "docs"
 INDEX_PATH = BASE / "data" / "index.json"
 
 
-def build_index(docs_dir=DOCS_DIR):
+def build_index(docs_dir: str | Path = DOCS_DIR) -> list[dict[str, str]]:
     chunks = []
     for path in sorted(Path(docs_dir).glob("*.md")):
         text = path.read_text(encoding="utf-8")
@@ -23,7 +23,7 @@ def build_index(docs_dir=DOCS_DIR):
     return chunks
 
 
-def main():
+def main() -> None:
     chunks = build_index()
     INDEX_PATH.write_text(json.dumps(chunks, ensure_ascii=False, indent=2), encoding="utf-8")
     logger.info("indexed %s chunks from %s -> %s", len(chunks), DOCS_DIR, INDEX_PATH)
