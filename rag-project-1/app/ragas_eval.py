@@ -48,6 +48,7 @@ from typing import Any, Callable
 
 from app.evaluate import _history_for, _load_items
 from app.generate import (
+    ChatClient,
     LLMConfig,
     LLMError,
     LLMHTTPError,
@@ -477,7 +478,7 @@ def _make_vault_client(client_source: str, vault_kwargs: dict[str, Any], reasoni
     return client, label
 
 
-def _select_answer_clients(judge: str, client_source: str, reasoning_effort: str | None, model: str | None) -> tuple[FakeJudge | LLMJudge, Any | None, str]:
+def _select_answer_clients(judge: str, client_source: str, reasoning_effort: str | None, model: str | None) -> tuple[FakeJudge | LLMJudge, ChatClient | None, str]:
     """(llm_judge, answer_client, judge_label) for the requested judge.
 
     judge="fake" needs no key; judge="llm" with a vault-* source uses
@@ -562,7 +563,7 @@ def _rate_limit_breaker(error: LLMError, consec_429: int, limit: int = 5) -> tup
     return consec_429, False, None
 
 
-def _score_one_answer(item: dict[str, Any], mode: str, rw: bool, search_fns: dict[str, Callable[[str, list[str]], list[tuple[dict[str, Any], float]]]], by_id: dict[str, dict[str, Any]], answer_client: Any | None, llm_judge: FakeJudge | LLMJudge, embed_fn: Any) -> tuple[str, Any]:
+def _score_one_answer(item: dict[str, Any], mode: str, rw: bool, search_fns: dict[str, Callable[[str, list[str]], list[tuple[dict[str, Any], float]]]], by_id: dict[str, dict[str, Any]], answer_client: ChatClient | None, llm_judge: FakeJudge | LLMJudge, embed_fn: Callable[[list[str]], list[list[float]]]) -> tuple[str, Any]:
     """One item: retrieve, generate, judge.
 
     Returns ("refusal", 0/1), ("missed", None) or ("scored", (answer,
@@ -644,7 +645,7 @@ def _record_answer_error(item: dict[str, Any], error: LLMError, acc: dict[str, i
 
 
 def _run_answer_mode(key: str, mode: str, rw: bool, items: list[dict[str, Any]], by_id: dict[str, dict[str, Any]], search_fns: dict[str, Callable[[str, list[str]], list[tuple[dict[str, Any], float]]]],
-                     answer_client: Any | None, llm_judge: FakeJudge | LLMJudge, embed_fn: Any, judge: str) -> tuple[dict[str, Any], bool]:
+                     answer_client: ChatClient | None, llm_judge: FakeJudge | LLMJudge, embed_fn: Callable[[list[str]], list[list[float]]], judge: str) -> tuple[dict[str, Any], bool]:
     """Score one mode+rewrite setting; returns (entry, stopped_early)."""
     fh_values, ar_values = [], []
     per_category = defaultdict(lambda: defaultdict(list))
@@ -684,7 +685,7 @@ def _run_answer_mode(key: str, mode: str, rw: bool, items: list[dict[str, Any]],
 
 
 def _run_all_answer_modes(modes: list[str], rewrite_settings: list[bool], items: list[dict[str, Any]], by_id: dict[str, dict[str, Any]], search_fns: dict[str, Callable[[str, list[str]], list[tuple[dict[str, Any], float]]]],
-                          answer_client: Any | None, llm_judge: FakeJudge | LLMJudge, embed_fn: Any, judge: str,
+                          answer_client: ChatClient | None, llm_judge: FakeJudge | LLMJudge, embed_fn: Callable[[list[str]], list[list[float]]], judge: str,
                           results: dict[str, Any], out_path: Path) -> None:
     """Score every mode+rewrite setting, persisting after each one.
 

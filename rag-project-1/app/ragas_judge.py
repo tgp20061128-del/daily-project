@@ -30,9 +30,10 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
+from typing import Any, Callable
 
 from app.generate import (
+    ChatClient,
     LLMConfig,
     LLMError,
     LLMResponseFormatError,
@@ -143,7 +144,7 @@ class LLMJudge(Judge):
     input are as deterministic as the model allows.
     """
 
-    def __init__(self, client: Any | None = None, config: LLMConfig | None = None) -> None:
+    def __init__(self, client: ChatClient | None = None, config: LLMConfig | None = None) -> None:
         self.client = client or OpenAICompatibleClient(config or LLMConfig())
 
     def _ask(self, system: str, user: str) -> str:
@@ -182,7 +183,7 @@ class LLMJudge(Judge):
         return questions[:n]
 
 
-def _embed_texts(embed_fn: Any, texts: list[str]) -> list[list[float]]:
+def _embed_texts(embed_fn: Callable[[list[str]], list[list[float]]], texts: list[str]) -> list[list[float]]:
     """Embed a list of texts with the project's embedding function.
 
     Prefers ``embed_query`` (bge applies its query instruction there,
@@ -193,7 +194,7 @@ def _embed_texts(embed_fn: Any, texts: list[str]) -> list[list[float]]:
     return embed(texts)
 
 
-def score_answer(question: str, answer: str, passages: list[dict[str, Any]], judge: Judge, embed_fn: Any) -> dict[str, Any]:
+def score_answer(question: str, answer: str, passages: list[dict[str, Any]], judge: Judge, embed_fn: Callable[[list[str]], list[list[float]]]) -> dict[str, Any]:
     """Score one (question, answer, passages) triple with both metrics.
 
     Returns ``{"faithfulness": float|None, "answer_relevancy":

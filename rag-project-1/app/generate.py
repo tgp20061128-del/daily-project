@@ -23,6 +23,7 @@ import os
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from typing import Protocol
 
 SYSTEM_PROMPT = (
     "你是 RAG 问答助手。只根据下面提供的资料回答问题，不要使用资料以外的知识。"
@@ -75,6 +76,20 @@ class LLMConfig:
     @property
     def configured(self) -> bool:
         return bool(self.api_key and self.base_url and self.model)
+
+
+class ChatClient(Protocol):
+    """Any LLM client with a ``.chat(messages) -> str`` interface.
+
+    The real clients (``OpenAICompatibleClient`` and all ``Vault*``
+    clients) share this method but no common base class, and tests
+    inject stubs, so a structural Protocol -- not a base class or a
+    Union -- is the honest type. Call sites only ever pass the
+    messages list positionally; the ``temperature``/``max_tokens``
+    kwargs some clients accept are not part of the contract.
+    """
+
+    def chat(self, messages: list[dict[str, str]]) -> str: ...
 
 
 def build_messages(question: str, passages: list[dict[str, str]]) -> list[dict[str, str]]:
@@ -159,7 +174,7 @@ class OpenAICompatibleClient:
 
 
 def generate_answer(question: str, passages: list[dict[str, str]],
-                    client: OpenAICompatibleClient | None = None,
+                    client: ChatClient | None = None,
                     config: LLMConfig | None = None) -> str | None:
     """Generate an answer from retrieved passages, or ``None``.
 
