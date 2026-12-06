@@ -1,0 +1,750 @@
+\documentclass{article}
+
+% Submission mode (double-blind): no `final`, no `preprint`.
+\usepackage{neurips_2025}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[hypertexnames=false]{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,shadows}
+\definecolor{boxblue}{HTML}{DCE9F5}
+\definecolor{borderblue}{HTML}{2E75B6}
+\definecolor{boxorange}{HTML}{FDEBD7}
+\definecolor{borderorange}{HTML}{E67E22}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+
+\title{Detecting Multiple Colluding Groups in Federated Learning via Multi-Seed Parallel Growing}
+
+% TODO: fill in author block at camera-ready time. The submission is
+% double-blind, so authors are anonymized by the style file.
+\author{Anonymous Author(s)}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Federated learning lets institutions train a shared model without exchanging
+raw data, but it is vulnerable to \emph{collusion}: two or more clients
+coordinate---for example by submitting near-identical model updates---to steer
+the global model. Existing graph-based defences build a minimum spanning tree
+(MST) over clients and cut a single largest edge, which by construction can
+isolate at most one suspicious group. We address the multi-group case, where
+several independent colluding groups may be active at once. Our method grows
+an MST by multi-seed parallel growing, i.e.\ Bor\r{u}vka's algorithm: every
+client starts as its own tree and, in each round, every tree adds its cheapest
+edge to the outside, so all groups grow simultaneously. The tree is then split by a single absolute-gap cut: the MST edge weights
+are sorted, the largest absolute gap between consecutive weights is found,
+and every edge above the midpoint of that gap is removed, so one cut can
+return several components at once. A component is flagged as a suspected
+colluding group when it has at least two members, is a minority of the
+federation, and its largest internal pairwise distance is below half the
+median of all pairwise distances---an adaptive rule with no preset
+similarity threshold. We validate the method on
+a five-hospital case
+study with confirmed numbers: Bor\r{u}vka's rounds yield merge weights
+$[0.02, 0.29, 0.32, 0.66]$ (MST total distance $1.29$), the largest absolute
+gap ($0.34$) sits at $0.32 \to 0.66$, the cut point is $0.49$, and the cut
+recovers $\{A, B\}$ as the suspected group with precision, recall and F1 all
+equal to $1.00$ and a false positive rate of $0$. The same case study shows
+why a ratio-based gap rule must not be used: its largest ratio ($14.5$)
+falls inside the honest group. Synthetic experiments over five seeds (Section~5) show that our method
+detects every colluding group in configurations with two and three groups
+and in a stress configuration where colluders exceed $50\%$ of clients
+(F1 $= 1.00$ in all three, versus $0.41$--$0.63$ for single-cut Kruskal),
+while under weakened within-group similarity its F1 falls to $0.760$. We
+report honestly that a similarity-threshold baseline at $0.60$ ties our
+method on these clean synthetic data; our advantage is adaptivity and
+finding all groups in one cut, not higher accuracy on clean data.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Federated learning (FL) enables a set of clients---hospitals, banks, or
+devices---to train a shared model while keeping their raw data local
+\citep{blanchard2017krum}. The server aggregates client updates, typically by averaging, and therefore implicitly trusts that the updates it receives are independent attempts to fit local data---that trust is the attack surface. In a
+\emph{collusion attack}, two or more clients coordinate their behaviour, for
+example by submitting near-identical poisoned updates, so that their joint
+influence on the global model exceeds what any single malicious client could
+achieve \citep{bagdasaryan2020backdoor, ranjan2022securing}. Colluding clients
+are particularly dangerous precisely because they are \emph{not} outliers:
+they agree with each other, so defences that reject updates far from the
+majority can be blind to them.
+
+This paper is motivated by the cross-silo setting, where the clients are a small number of institutions---say, five hospitals jointly training a diagnostic model. Wrongly accusing an honest hospital has real institutional cost, so detection must be accurate, interpretable, and careful about false positives; a flagged group is evidence for human review, not a verdict.
+
+Similarity-based detection is the natural tool for this threat: colluders who push a common objective produce updates that are unusually similar to each other \citep{fung2020foolsgold}. The graph formulation is by now established: build a complete graph over clients with edge weights given by the distance between their updates, compute a minimum spanning tree (MST), and cut the largest edge to separate the suspiciously tight cluster from the rest \citep{yuan2025flac}; \citet{ranjan2022securing} use the equivalent maximum-spanning-tree formulation on correlations and cut the smallest edge. Both published methods, however, cut \emph{exactly one} edge and therefore produce \emph{exactly two} clusters: one suspected group against everybody else---so they cannot, even in principle, report two or more independent colluding groups. This is the gap our work addresses: in a federation of dozens of institutions, there is no reason to assume at most one coordinated group is active.
+
+We propose \emph{multi-seed parallel growing}. Instead of growing a single tree from one seed, as Prim's algorithm does, every client starts as its own tree, and in each round every tree simultaneously adds its cheapest edge to the outside. This is Bor\r{u}vka's classical algorithm \citep{boruvka1926}, and it constructs an MST while growing all candidate groups in parallel---hence the name. The resulting tree is then partitioned by a single absolute-gap cut: sort the MST edge weights, find the largest absolute difference between consecutive weights, and remove every edge above the midpoint of that gap, so one cut can return any number of components. Components with at least two members, in the minority, and much tighter than a typical pair are flagged as suspected colluding groups.
+
+Our contributions are threefold. \textbf{(1)} We formulate multi-group
+collusion detection and give a method---multi-seed parallel growing with a
+single absolute-gap cut---that can return any number of suspected groups,
+generalising the single-cut MST defences of \citet{yuan2025flac} and
+\citet{ranjan2022securing}. \textbf{(2)} We identify and justify the
+absolute-difference gap criterion, and show on a confirmed case study why
+the superficially similar ratio criterion fails: on the five-hospital
+instance its largest ratio falls inside the honest group and would fragment
+it. \textbf{(3)} We validate the method on a fully reproducible five-hospital
+case study with exact numbers, and on synthetic multi-group experiments---four
+configurations, five seeds, three methods---reported in full in
+Section~\ref{sec:experiments}.
+
+Bor\r{u}vka's algorithm dates to 1926 \citep{boruvka1926}, and the MST-plus-cut idea was published by \citet{yuan2025flac} and \citet{ranjan2022securing}. Our contribution lies in the multi-group framework, the gap criterion and its justification, and the evaluation---not in the growing mechanism itself.
+
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Byzantine-robust aggregation.}
+The earliest line of defence is robust aggregation. \citet{blanchard2017krum} proposed Krum, which selects the update closest to its $n - f - 2$ nearest neighbours and is provably Byzantine-resilient under an honest majority. \citet{yin2018byzantine} established optimal statistical rates for coordinate-wise median and trimmed-mean aggregation, and \citet{elmhamdi2018bulyan} introduced Bulyan, a meta-rule composing a robust selector with coordinate-wise trimming. These methods are designed to reject \emph{outliers}. Colluding clients defeat that design goal by construction: a group submitting near-identical updates is not outlying relative to itself, and can form a cluster that robust aggregators treat as legitimate signal. Robust aggregation is therefore a complement to, not a substitute for, explicit collusion detection.
+
+\paragraph{Similarity-based sybil and collusion defences.}
+\citet{fung2020foolsgold} observed that sybils pushing a common poisoning
+objective are unusually similar to each other, and down-weighted clients
+whose historical updates have high pairwise cosine similarity. FoolsGold is
+the canonical similarity-based defence and a baseline in both MST papers
+\citep{ranjan2022securing, yuan2025flac}; its known limits are that it
+cannot detect a single non-colluding attacker and that adaptive sybils can
+evade it. \citet{cao2021fltrust} bootstrap trust from a small clean server
+dataset and report robustness even when $60\%$ of clients are malicious and
+collude, at the cost of requiring that root dataset. \citet{nguyen2022flame}
+cluster client updates and combine clustering with weight clipping and
+differential-privacy noise to remove backdoors; it is the closest top-tier
+clustering defence to the MST idea, but its clustering is not MST-based.
+
+\paragraph{MST-based detection.}
+Two published methods use spanning trees for this problem, and both cut a single edge. \citet{ranjan2022securing} build a maximum spanning tree over client gradient correlations (Kruskal's procedure, though Kruskal is not named) and cut the lowest-weight edge, flagging the subtree with the higher average edge weight as colluding label-flipping attackers; their experiments report effectiveness with up to $70\%$ attackers. \citet{yuan2025flac} use Kruskal's algorithm \citep{kruskal1956} to build an MST over cosine distances between client updates, cut the largest edge into two clusters, and flag the tighter cluster as potentially containing attackers. FLAC is framed as federated backdoor defence at IJCAI 2025 and explicitly bypasses clustering when suspected attackers exceed $50\%$ of clients. Neither method can report more than one group, and neither gives a principled rule for where to cut beyond the single largest (or smallest) edge. Our work generalises both to the multi-group setting.
+
+\paragraph{Spanning-tree algorithms and single-linkage clustering.}
+Bor\r{u}vka's algorithm \citep{boruvka1926}, Kruskal's algorithm
+\citep{kruskal1956}, and Prim's algorithm \citep{prim1957} all construct a
+minimum spanning tree; they differ in the order in which edges are added, not
+in the result (up to tie-breaking). Cutting the $k$ largest edges of an MST is
+equivalent to cutting a single-linkage dendrogram at the corresponding height,
+so MST-based clustering is single-linkage clustering in disguise---and single
+linkage can chain distinct groups together through intermediate clients, which
+is why the choice of cut rule, and not only the tree, determines whether the
+recovered groups are meaningful.
+
+\section{Problem setup}
+\label{sec:setup}
+
+We consider one round of cross-silo federated learning with $n$ clients,
+$[n] = \{1, \dots, n\}$, each holding private local data. Client $i$ computes
+a model update $\mathbf{u}_i \in \mathbb{R}^d$ (a gradient or a model delta)
+and sends it to the server. The server must decide, from the updates alone,
+whether some clients are colluding, and if so, which ones.
+
+\paragraph{Similarity and distance.}
+Following the similarity-based defence literature
+\citep{fung2020foolsgold, yuan2025flac}, we compare updates by cosine
+similarity,
+\begin{equation}
+  s_{ij} = \frac{\langle \mathbf{u}_i, \mathbf{u}_j \rangle}
+                {\|\mathbf{u}_i\| \, \|\mathbf{u}_j\|},
+  \qquad
+  d_{ij} = 1 - s_{ij}.
+  \label{eq:distance}
+\end{equation}
+Cosine similarity captures agreement in update \emph{direction}, which a shared poisoning objective aligns; the distance $d_{ij} \in [0, 2]$ turns the problem into a geometric one. The $n \times n$ similarity matrix defines a complete weighted graph $G$ over the clients, with edge weight $d_{ij}$.
+
+\paragraph{Colluding groups.}
+A \emph{colluding group} is a set $C \subseteq [n]$ with $|C| \ge 2$ whose
+members coordinate on a common objective, so that their pairwise similarities
+are systematically higher than similarities involving honest clients. We
+assume each colluding group is a minority of the federation, but we do
+\emph{not} assume there is only one group, nor that colluders are a
+minority in total: the ground truth is a partition of
+a subset of clients into $K \ge 0$ disjoint groups $C_1, \dots, C_K$, with
+the remaining clients honest. The detection target is to recover these groups---their number as well as their membership---which is the point on which we depart from prior MST work, which assumes $K \le 1$.
+
+\paragraph{Detection goal and evaluation.}
+A detection method outputs a collection of flagged subsets of clients. We
+evaluate it as a clustering problem against the ground-truth partition and as
+a binary decision per client (colluder vs.\ honest), reporting precision,
+recall, F1, and false positive rate (FPR) at the client level, and the
+adjusted Rand index (ARI) and normalised mutual information (NMI) at the
+partition level. In the cross-silo setting false positives are expensive---a
+flagged hospital faces investigation---so FPR is a first-class metric.
+
+\paragraph{Threat model and assumptions.}
+We assume colluders coordinate on a shared objective and therefore submit
+similar updates, the standard assumption of the similarity-based literature
+\citep{fung2020foolsgold, ranjan2022securing, yuan2025flac}. We do not assume
+knowledge of the number of groups, their sizes, or the attack objective. We
+assume the server observes the updates truthfully (no man-in-the-middle
+rewriting) and that honest clients' updates reflect genuinely different local
+data. We do \emph{not} assume honest clients are mutually dissimilar: two
+hospitals with similar patient mixes may legitimately produce similar
+updates---the main source of false positives
+(Section~\ref{sec:discussion}).
+
+\section{Method}
+\label{sec:method}
+
+Our method has three stages: (i) grow an MST by multi-seed parallel growing, (ii) split the tree with a single absolute-gap cut, and (iii) flag components that look like colluding groups. We describe each stage, then discuss complexity and correctness, and finally justify the gap criterion---including why the ratio criterion must not be used. Figure~\ref{fig:overview} summarises the pipeline.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=3mm,
+  fbox/.style={draw, rounded corners=2pt, drop shadow, minimum height=1.7cm, text width=1.7cm, align=center, font=\footnotesize, line width=0.8pt, inner xsep=1.5pt, inner ysep=2pt},
+  bluebox/.style={fbox, fill=boxblue, draw=borderblue},
+  orangebox/.style={fbox, fill=boxorange, draw=borderorange},
+  arr/.style={-{Stealth[length=2.2mm,width=1.6mm]}, thick, color=black!70}
+]
+\node[bluebox] (n1) {\textbf{Client\\updates}\\[1pt]{\scriptsize $\mathbf{u}_i$}};
+\node[bluebox, right=of n1] (n2) {\textbf{Pairwise\\similarity}\\[1pt]{\scriptsize cosine $s_{ij}$}};
+\node[bluebox, right=of n2] (n3) {\textbf{Distance\\graph}\\[1pt]{\scriptsize $d_{ij} = 1 - s_{ij}$}};
+\node[orangebox, right=of n3] (n4) {\textbf{Multi-seed\\growing}\\[1pt]{\scriptsize Bor\r{u}vka}};
+\node[orangebox, right=of n4] (n5) {\textbf{Gap\\cut}\\[1pt]{\scriptsize largest gap}};
+\node[orangebox, right=of n5] (n6) {\textbf{Flag suspect\\groups}\\[1pt]{\scriptsize minority, tight}};
+\draw[arr] (n1) -- (n2);
+\draw[arr] (n2) -- (n3);
+\draw[arr] (n3) -- (n4);
+\draw[arr] (n4) -- (n5);
+\draw[arr] (n5) -- (n6);
+\end{tikzpicture}
+\caption{Overview of the method. Client updates are compared by cosine
+similarity, converted to distances $d_{ij} = 1 - s_{ij}$, grown into an
+MST by multi-seed parallel growing (Bor\r{u}vka's algorithm), split at the
+largest absolute gap, and flagged when small, in the minority, and
+unusually tight.}
+\label{fig:overview}
+\end{figure*}
+
+\subsection{Multi-seed parallel growing}
+\label{sec:growing}
+
+The growing stage is Bor\r{u}vka's algorithm \citep{boruvka1926}. Every client starts as its own tree. In each round, every tree simultaneously adds its cheapest edge to a client outside the tree, and the trees joined by those edges merge. Rounds repeat until a single tree spans all clients. Because every tree grows at once, candidate groups form in parallel rather than being absorbed one by one into a single growing tree, as in Prim's algorithm \citep{prim1957}. The merge history---the sequence of edge weights added, in order---is the raw material for the splitting stage. Algorithm~\ref{alg:boruvka} states the procedure.
+
+\begin{algorithm}[t]
+\caption{Multi-seed parallel growing (Bor\r{u}vka) and gap splitting}
+\label{alg:boruvka}
+\begin{algorithmic}
+\REQUIRE Pairwise distances $d_{ij} = 1 - s_{ij}$ for all client pairs
+\STATE Initialise a forest $\mathcal{F}$ of $n$ singleton trees,
+  one per client; $\mathit{merges} \gets [\,]$
+\WHILE{$|\mathcal{F}| > 1$}
+  \FOR{each tree $T \in \mathcal{F}$}
+    \STATE $e_T \gets \arg\min \{ d_{ij} : i \in T,\ j \notin T \}$ \COMMENT{cheapest edge leaving $T$}
+  \ENDFOR
+  \STATE Add all distinct edges $e_T$ to $\mathcal{F}$, merging trees;
+    append their weights to $\mathit{merges}$
+\ENDWHILE
+\STATE $T^\star \gets$ the single remaining tree \COMMENT{an MST of $G$}
+\STATE Sort the weights of $T^\star$; let $t$ be the midpoint of the largest
+  absolute gap; remove every edge with weight $> t$
+\STATE Flag each $C \in \mathcal{C}$ with $|C| \ge 2$, $|C| < n/2$, and
+  $\max_{i,j \in C} d_{ij} < \frac{1}{2} \mathrm{median}_{i<j} d_{ij}$
+\STATE \textbf{return} the flagged components
+\end{algorithmic}
+\end{algorithm}
+
+The key structural fact is that the edges added in a single round are
+independent: each tree chooses its own cheapest outgoing edge without waiting
+for the others. A tightly similar pair such as two colluders merges in the
+first round on a very small edge, while honest clients merge among themselves
+on moderate edges; the groups thus form early and separately, and are only
+connected to each other late, on large edges---the signal the splitting stage
+looks for.
+
+\subsection{The absolute-gap cut rule}
+\label{sec:gap}
+
+Let the $n-1$ edge weights of the MST $T^\star$ be sorted increasingly,
+$w_{(1)} \le \dots \le w_{(n-1)}$. Define the absolute gaps
+$g_i = w_{(i+1)} - w_{(i)}$ for $i = 1, \dots, n-2$, and let
+$i^\star = \arg\max_i g_i$. The cut point is the midpoint of the largest
+gap, $t = (w_{(i^\star)} + w_{(i^\star+1)})/2$, and the rule removes
+\emph{every} edge of $T^\star$ whose weight exceeds $t$; the remaining
+connected components are the clusters. There is exactly one cut point, but
+because all edges above it are removed---not just a single edge---one cut
+can produce any number of components. In the case study of
+Section~\ref{sec:case}, the sorted weights are $[0.02, 0.29, 0.32, 0.66]$,
+the largest gap is $0.34$ at $0.32 \to 0.66$, the cut point is $t = 0.49$,
+and removing the single edge above it ($B$--$E$, $0.66$) returns $\{A, B\}$
+and $\{C, D, E\}$.
+
+First, the rule cuts at the largest gap \emph{anywhere} in the sorted weights, not at a fixed distance threshold, so it adapts to the scale of the instance. Second, removing all edges above the cut point---rather than only the single largest edge---is what makes the method multi-group: the single-cut Kruskal baseline removes exactly one edge and always returns exactly two components, so it can isolate at most one colluding group, while our rule separates every group whose connecting edges lie above the gap.
+
+\subsection{Flagging suspected groups}
+\label{sec:flag}
+
+Not every component the cut produces is a suspected colluding group: a
+component may be a cluster of honest clients whose data happen to be similar.
+We flag a component $C$ only when all three of the following hold:
+\begin{enumerate}
+  \item $|C| \ge 2$ --- a single client cannot collude alone;
+  \item $|C| < n/2$ --- the group is a minority of the federation. Each
+    group is judged separately, so two groups can together exceed half the
+    federation while each still qualifies
+    (Configuration~D in Section~\ref{sec:synthetic});
+  \item the largest pairwise distance inside $C$ is below half the median
+    of all pairwise distances, $\max_{i,j \in C} d_{ij} < \frac{1}{2} \cdot
+    \mathrm{median}_{i<j} d_{ij}$ --- the members must be much closer to
+    each other than a typical pair of clients is.
+\end{enumerate}
+The third condition is adaptive: defined relative to the median distance of the instance at hand, it needs no preset threshold and no calibration to the deployment. A component that is merely separated from the
+rest by a gap, but whose members are no tighter than typical clients, is not
+flagged. Flagged groups are reported as \emph{suspected} collusion and
+routed to human review (Section~\ref{sec:discussion}).
+
+\subsection{Complexity and correctness}
+\label{sec:complexity}
+
+\paragraph{Complexity.}
+Bor\r{u}vka's algorithm runs in $O(m \log n)$ time on a graph with $m$ edges
+\citep{boruvka1926, kruskal1956}, where the $\log n$ factor bounds the number
+of rounds, since every round at least halves the number of trees. Our graph
+is complete, so $m = n(n-1)/2$ and the growing stage costs $O(n^2 \log n)$
+time and $O(n^2)$ memory for the similarity matrix. Sorting the $n-1$ MST edge weights and the single cut add $O(n \log n)$---negligible for cross-silo federations with $n$ in the tens.
+
+\paragraph{Correctness.}
+The growing stage constructs a minimum spanning tree, by the classical cut
+property: in any round, each tree's cheapest outgoing edge is the
+minimum-weight edge crossing the cut between that tree and the rest of the
+graph, and such an edge belongs to some MST; merging along such edges
+therefore maintains the invariant that the forest is a subforest of some MST
+\citep{boruvka1926, kruskal1956, prim1957}. Ties are broken arbitrarily and do not affect the case study, where all relevant weights are distinct. This guarantees the \emph{tree}, not detection: an MST alone does not imply that the gap cut recovers the true groups. The detection guarantee depends on the separation between within-group and between-group distances, which is an empirical matter addressed in Section~\ref{sec:experiments}.
+
+\subsection{Why the gap rule uses absolute differences, not ratios}
+\label{sec:ratio}
+
+A natural alternative to the absolute gap $g_i = w_{(i+1)} - w_{(i)}$ is the
+ratio $r_i = w_{(i+1)} / w_{(i)}$, cutting at the largest ratio. We reject the
+ratio rule, and the five-hospital case study shows why. There the sorted MST
+weights are $[0.02, 0.29, 0.32, 0.66]$; the absolute gaps are $[0.27, 0.03,
+0.34]$ and the ratios are $[14.5, 1.10, 2.06]$. The largest absolute gap,
+$0.34$, sits at $0.32 \to 0.66$---the boundary between the two real groups.
+The largest ratio, $14.5$, sits at $0.02 \to 0.29$---\emph{inside} the
+honest group $\{C, D, E\}$---so a ratio-based cut would cut at the wrong
+place and fragment $\{C, D, E\}$.
+
+The failure is structural, not a coincidence of this instance. Ratios are extremely sensitive to small denominators: when two colluders are almost identical, their connecting edge weight is near zero, so \emph{any} ordinary edge looks enormous by comparison and the ratio explodes at the boundary between the colluders' edge and the next smallest edge. The very signal that makes colluders detectable---a near-zero distance between them---is what makes the ratio criterion misfire. Absolute differences do not have this pathology: a gap of $0.27$ between $0.02$ and $0.29$ is correctly recognised as smaller than a gap of $0.34$ between $0.32$ and $0.66$. This is verified, not hypothetical: a ratio-rule implementation run on the same five-hospital data cut at the $0.02 \to 0.29$ step and broke $\{C, D, E\}$ apart, while the absolute-difference rule cut at $0.32 \to 0.66$ and recovered the correct partition (Section~\ref{sec:case}). Any future implementation of this method must use absolute differences.
+
+\section{Experiments}
+\label{sec:experiments}
+
+We evaluate in two parts. Section~\ref{sec:case} validates the method end to
+end on a five-hospital case study with fully confirmed numbers, including
+direct comparisons with the single-cut Kruskal baseline and a
+similarity-threshold baseline. Section~\ref{sec:synthetic} reports the
+synthetic multi-group experiments: four configurations, three methods, and
+five seeds, with all numbers from the canonical runs (script
+\texttt{canonical\_multigroup\_experiments.py} in the \texttt{experiments/}
+directory).
+
+\subsection{Case study: five hospitals}
+\label{sec:case}
+
+\paragraph{Data.}
+Five hospitals $A, B, C, D, E$ participate in one federated round. Their pairwise cosine similarities and local accuracies are given in Appendix~\ref{app:case}; the key values are a similarity of $0.98$ between $A$ and $B$, similarities of $0.62$--$0.71$ among $C$, $D$ and $E$, and cross-group similarities of $0.21$--$0.34$. Local accuracies ($88\%$, $85\%$, $91\%$, $87\%$, $86\%$ for $A$--$E$) show the colluders are not accuracy outliers. Ground truth is that $A$ and $B$ are the colluding pair; $C$, $D$ and $E$ are honest.
+
+\paragraph{Bor\r{u}vka rounds.}
+Distances are $d = 1 - s$. In round 1, each singleton tree adds its cheapest
+outgoing edge: $A$--$B$ at $0.02$, $C$--$D$ at $0.29$, and $D$--$E$ at $0.32$.
+In round 2 the two remaining trees, $\{A, B\}$ and $\{C, D, E\}$, are joined
+by their cheapest connecting edge, $B$--$E$ at $0.66$. The merge sequence is
+therefore $[0.02, 0.29, 0.32, 0.66]$, and the MST total distance is $1.29$
+(Table~\ref{tab:rounds}).
+
+\begin{table}[t]
+\caption{Bor\r{u}vka rounds on the five-hospital case (distances $d = 1 - s$)}
+\label{tab:rounds}
+\centering
+\small
+\begin{tabular}{lll}
+\toprule
+Round & Edges added & Weights \\
+\midrule
+1 & $A$--$B$, $C$--$D$, $D$--$E$ & $0.02$, $0.29$, $0.32$ \\
+2 & $B$--$E$ & $0.66$ \\
+\midrule
+\multicolumn{2}{l}{Merge sequence} & $[0.02,\ 0.29,\ 0.32,\ 0.66]$ \\
+\multicolumn{2}{l}{MST total distance} & $1.29$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\paragraph{Gap cut.}
+Sorting the MST weights gives $[0.02, 0.29, 0.32, 0.66]$. The absolute gaps
+are $[0.27, 0.03, 0.34]$; the largest, $0.34$, is at $0.32 \to 0.66$, so the
+cut point is $t = (0.32 + 0.66)/2 = 0.49$. Removing every edge above $0.49$---here only $B$--$E$ ($0.66$)---returns $\{A, B\}$ and $\{C, D, E\}$ in a single cut. Applying the median rule of Section~\ref{sec:flag}, the ten pairwise distances have median $0.67$, so half the median is $0.335$. $\{A, B\}$
+has two members ($2 < 5/2$) and largest internal distance $0.02 < 0.335$,
+so it is flagged; $\{C, D, E\}$ is not (minority test fails, $3 \not<
+5/2$, and largest internal distance $0.38 > 0.335$). With $\{A, B\}$ as the true colluders, precision $= 1.00$, recall $= 1.00$, F1 $= 1.00$, ARI $= 1.00$, NMI $= 1.00$, and false positive rate $= 0$.
+Figure~\ref{fig:case} visualises the tree, the cut, and the merge history.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.70\textwidth]{figures/fig2_case.pdf}
+\caption{Five-hospital case study. (a) The MST; edge weights are distances
+$d = 1 - s$. The $B$--$E$ edge ($0.66$, red dashed) is the only edge above
+the cut point $t = 0.49$ and is removed, leaving $\{A, B\}$ and
+$\{C, D, E\}$. (b) Dendrogram of the merge history: the vertical axis is
+merge distance, and each horizontal bar marks a merge ($A$--$B$ at $0.02$,
+$C$--$D$ at $0.29$, $\{C,D\}$--$E$ at $0.32$, $\{A,B\}$--$\{C,D,E\}$ at
+$0.66$). The red dashed line is the cut $t = 0.49$; the largest absolute gap
+($0.34$) lies between $0.32$ and $0.66$.}
+\label{fig:case}
+\end{figure*}
+
+\paragraph{Baseline comparison.}
+The single-cut Kruskal baseline \citep{yuan2025flac} cuts the largest MST
+edge ($0.66$) and likewise returns $\{A, B\}$ versus $\{C, D, E\}$,
+flagging $\{A, B\}$ with precision $= 1.00$, recall $= 1.00$, F1 $= 1.00$,
+and FPR $= 0$. On this single-group instance the two methods therefore agree
+exactly, as they should: with only one group to find, our single-gap cut and
+the single-cut baseline cut the same edge. The similarity-threshold baseline
+also agrees: all three methods score precision $= 1.00$, recall $= 1.00$,
+F1 $= 1.00$, ARI $= 1.00$, NMI $= 1.00$, and FPR $= 0$ on the five-hospital
+data. The multi-group advantage cannot appear on a single-group instance; it
+is assessed on the synthetic experiments of Section~\ref{sec:synthetic}. We
+also verified that the ratio-based gap rule fails here: its largest ratio,
+$0.29 / 0.02 = 14.5$, falls at the $0.02 \to 0.29$ step and would cut inside
+the honest group, fragmenting $\{C, D, E\}$ (Section~\ref{sec:ratio}).
+
+\subsection{Synthetic multi-group experiments}
+\label{sec:synthetic}
+
+\paragraph{Setup.}
+We generate synthetic similarity matrices directly, isolating detection from
+any particular model or dataset. Four configurations are used, all with $n =
+20$ clients and $5$ seeds ($0$--$4$). \textbf{A:} $2$ colluding groups
+($3+4$ clients), $13$ honest. \textbf{B:} $3$ groups ($3+3+4$), $10$
+honest. \textbf{C} (robustness, Section~\ref{sec:robustness}): as A, but
+within-group similarity mean $0.75$. \textbf{D} (stress): $12$ colluders in two groups of $6$, $8$ honest, so colluders exceed $50\%$ of the federation in total (each group still a minority, as the flagging rule requires). Similarities are Gaussians with standard deviation $0.05$,
+clipped to $[0, 1]$: within-group mean $0.90$ ($0.75$ in C), honest--honest
+$0.60$, all other cross-group pairs $0.30$.
+
+Three methods are compared, all using the same median-based flagging rule of
+Section~\ref{sec:flag} so the comparison is fair. \textbf{Ours}: Bor\r{u}vka's
+MST, cut at the midpoint of the largest absolute gap, removing all edges
+above the cut point. \textbf{Single-cut Kruskal} \citep{yuan2025flac}:
+Kruskal's MST, cutting only the largest edge, giving exactly two clusters.
+\textbf{Similarity threshold $0.60$}: connect every pair with similarity at
+least $0.60$ and take the connected components. Metrics are client-level precision, recall, F1, and false positive rate, and partition-level ARI and NMI against the ground-truth partition (each colluding group one cluster; all honest clients one background cluster); the predicted partition is the clusters each method cuts out, singletons left as their own clusters. Results are mean $\pm$ standard deviation over the $5$ seeds.
+
+\paragraph{Results.}
+Table~\ref{tab:synthetic} reports the canonical results. On detection, our
+method is perfect on all three configurations: precision, recall, and F1 are
+all $1.000 \pm 0.000$ on A, B, and D, including the stress configuration
+where colluders exceed $50\%$ of clients. Single-cut Kruskal, which can isolate at most one group, reaches only F1 $= 0.625 \pm 0.057$ on A, $0.413 \pm 0.237$ on B, and $0.533 \pm 0.298$ on D, and its precision drops to $0.800 \pm 0.447$ on B and D, where in one seed out of five it flags no client at all. The
+similarity-threshold baseline at $0.60$ ties our method exactly on all three
+configurations (F1 $= 1.000$ throughout): the similarity levels are separated
+cleanly and $0.60$ happens to sit on the boundary. Our advantage over it is
+therefore not higher detection accuracy on clean data, but adaptivity---no
+preset threshold---and finding all groups in one cut
+(Section~\ref{sec:discussion}).
+
+On clustering quality, our method scores ARI $= 1.000 \pm 0.000$ on A, but $0.854 \pm 0.326$ on B and $0.839 \pm 0.220$ on D: on one seed the largest gap falls too low (cut point about $0.19$) and shatters honest clients into singletons (Section~\ref{sec:discussion} gives the seed-by-seed breakdown). Detection is unaffected---recall stays $1.00$, since honest singletons are never flagged. No method produces a single false positive in any configuration or seed: FPR is $0.000 \pm 0.000$ throughout. Figure~\ref{fig:f1} in
+Appendix~\ref{app:case} plots the F1 scores.
+
+\begin{table*}[t]
+\caption{Synthetic multi-group detection (mean $\pm$ standard deviation over 5 seeds). A: 2 groups; B: 3 groups; D: colluders $>50\%$ (all $n{=}20$). Single-cut is the single-cut Kruskal baseline; Threshold is the threshold baseline at $0.60$}
+\label{tab:synthetic}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{0.85}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{llcccccc}
+\toprule
+Config & Method & P & R & F1 & FPR & ARI & NMI \\
+\midrule
+A & Ours & $1.000\pm0.000$ & $1.000\pm0.000$ & $1.000\pm0.000$ & $0.000\pm0.000$ & $1.000\pm0.000$ & $1.000\pm0.000$ \\
+A & Single-cut & $1.000\pm0.000$ & $0.457\pm0.064$ & $0.625\pm0.057$ & $0.000\pm0.000$ & $0.499\pm0.057$ & $0.661\pm0.034$ \\
+A & Threshold $0.60$ & $1.000\pm0.000$ & $1.000\pm0.000$ & $1.000\pm0.000$ & $0.000\pm0.000$ & $1.000\pm0.000$ & $1.000\pm0.000$ \\
+B & Ours & $1.000\pm0.000$ & $1.000\pm0.000$ & $1.000\pm0.000$ & $0.000\pm0.000$ & $0.854\pm0.326$ & $0.937\pm0.142$ \\
+B & Single-cut & $0.800\pm0.447$ & $0.280\pm0.164$ & $0.413\pm0.237$ & $0.000\pm0.000$ & $0.365\pm0.120$ & $0.571\pm0.073$ \\
+B & Threshold $0.60$ & $1.000\pm0.000$ & $1.000\pm0.000$ & $1.000\pm0.000$ & $0.000\pm0.000$ & $1.000\pm0.000$ & $1.000\pm0.000$ \\
+D & Ours & $1.000\pm0.000$ & $1.000\pm0.000$ & $1.000\pm0.000$ & $0.000\pm0.000$ & $0.839\pm0.220$ & $0.889\pm0.151$ \\
+D & Single-cut & $0.800\pm0.447$ & $0.400\pm0.224$ & $0.533\pm0.298$ & $0.000\pm0.000$ & $0.537\pm0.046$ & $0.728\pm0.020$ \\
+D & Threshold $0.60$ & $1.000\pm0.000$ & $1.000\pm0.000$ & $1.000\pm0.000$ & $0.000\pm0.000$ & $1.000\pm0.000$ & $1.000\pm0.000$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Robustness to weaker within-group similarity}
+\label{sec:robustness}
+
+A colluding group need not be nearly identical: adaptive colluders may deliberately decorrelate their updates. We therefore repeat Configuration A with the within-group similarity mean reduced from $0.90$ to $0.75$ (standard deviation unchanged at $0.05$), to probe whether the absolute-gap cut still separates groups whose internal distances are closer to the honest--honest level. Table~\ref{tab:robustness} reports the results.
+
+Our method's clustering stays perfect (ARI $= 1.000 \pm 0.000$, NMI $=
+1.000 \pm 0.000$): the cut still finds the right partition on every seed.
+Detection, however, degrades: recall falls to $0.657 \pm 0.313$ and F1 to
+$0.760 \pm 0.219$. The failure is in the flagging rule, not the cut. On
+seeds 0 and 3 recall is $1.00$, but on seeds 1, 2, and 4 it is only $0.429$:
+only the 3-person group is found and the 4-person group is missed. With six
+pairs, the 4-person group's largest distance is the most likely to exceed
+the half-median threshold once within-group similarity is pressed to $0.75$.
+The threshold baseline degrades identically (recall $0.657 \pm 0.313$, F1
+$0.760 \pm 0.219$), since it cuts out the same clusters and applies the same
+flagging rule. Single-cut Kruskal is unchanged from Configuration~A (recall $0.457 \pm 0.064$, F1 $0.625 \pm 0.057$): it cuts only the largest edge, always a cross-group edge of about $0.7$, so lowering within-group similarity does not change its cut.
+Section~\ref{sec:discussion} discusses fixes.
+
+\begin{table}[t]
+\caption{Robustness: Configuration~A with within-group similarity weakened
+to $\mu_{\mathrm{in}} = 0.75$ (Configuration~C; mean $\pm$ standard
+deviation over 5 seeds). The $\mu_{\mathrm{in}} = 0.90$ values are
+Configuration~A in Table~\ref{tab:synthetic}; single-cut is unchanged
+from Configuration~A}
+\label{tab:robustness}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{0.85}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lcccccc}
+\toprule
+Method & P & R & F1 & FPR & ARI & NMI \\
+\midrule
+Ours & $1.000\pm0.000$ & $0.657\pm0.313$ & $0.760\pm0.219$ & $0.000\pm0.000$ & $1.000\pm0.000$ & $1.000\pm0.000$ \\
+Single-cut & $1.000\pm0.000$ & $0.457\pm0.064$ & $0.625\pm0.057$ & $0.000\pm0.000$ & $0.499\pm0.057$ & $0.661\pm0.034$ \\
+Threshold $0.60$ & $1.000\pm0.000$ & $0.657\pm0.313$ & $0.760\pm0.219$ & $0.000\pm0.000$ & $1.000\pm0.000$ & $1.000\pm0.000$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion and limitations}
+\label{sec:discussion}
+
+\paragraph{What the case study does and does not show.}
+The five-hospital case study validates the method end to end on real,
+checkable numbers: the growing rounds, merge sequence, gap analysis, and
+final partition are all reproducible by hand from Appendix~\ref{app:case}.
+It also demonstrates agreement with both baselines on a single-group instance and the failure of the ratio rule. What it does not show is the multi-group advantage, the paper's central claim, which rests instead on the synthetic experiments of Section~\ref{sec:synthetic}.
+
+\paragraph{The threshold baseline ties us on clean data---and why that is fine.}
+Table~\ref{tab:synthetic} shows the similarity-threshold baseline at $0.60$ matches our method exactly on all four configurations (F1 $= 1.000$ on A, B, and D; $0.760$ on C): the similarity levels are separated cleanly and $0.60$ happens to sit on the boundary. Our advantage is therefore not higher detection accuracy on clean data, but adaptivity---our cut point comes from the data's own largest gap, with no threshold to choose---and finding all groups in one cut. Where a reliable threshold is known, it is a legitimate, simpler alternative.
+
+\paragraph{Two real weaknesses: a low cut point, and a fragile flagging rule.}
+First, the ARI on Configurations B ($0.854 \pm 0.326$) and D ($0.839 \pm 0.220$) fluctuates because the largest gap occasionally falls too low: on seed~0 of B (cut point $0.192$) and seeds~0 and 4 of D (cut point about $0.191$), the within-group-to-honest gap beats the honest-to-cross-group gap, shattering honest clients into singletons (13 clusters on B seed~0, ARI $0.272$; 10 clusters on D seeds~0 and 4, ARI $0.598$). Detection is unaffected---recall stays $1.00$, since honest singletons are never flagged---but the partition is wrong. Second, under weakened within-group similarity (Configuration~C) the flagging rule, not the cut, fails: ARI and NMI stay at $1.00$, yet recall drops to $0.657$ because the 4-person group is missed on three of five seeds---with six pairs, its largest distance is most likely to exceed half the median once similarities are pressed to $0.75$. Both point to the same fixes, left as future work: flag on the mean intra-component distance rather than the maximum, or cut at several large gaps instead of only the largest.
+
+\paragraph{Single-round, similarity-only detection.}
+The method operates on one round of updates and on cosine similarity alone.
+It therefore cannot use temporal consistency---a group similar in every round is more suspicious than one similar once---and it is blind to colluders who coordinate on something other than update direction. Multi-round evidence and magnitude-aware distances are natural future work.
+
+\paragraph{Synthetic scale and realism.}
+The synthetic experiments use $n = 20$ clients with Gaussian similarity distributions: a deliberately small, controlled setting matching the cross-silo regime, not a substitute for evaluation on real federated training runs with non-IID data, real architectures, and real attacks such as label flipping and backdoors \citep{bagdasaryan2020backdoor, ranjan2022securing, yuan2025flac}. The Gaussian process assumes a clean separation between within-group, honest--honest, and cross-group similarities that real data may violate; the robustness sweep in Section~\ref{sec:robustness} probes only one direction of that violation.
+
+\paragraph{Non-IID false positives.}
+The most serious practical limitation is honest similarity. Honest clients with similar local data---two hospitals with similar patient mixes, for example---will produce similar updates and can form a tight, minority component satisfying all three flagging conditions. Our method cannot distinguish ``similar because they collude'' from ``similar because their data are similar'' using updates alone; the median-based flagging rule and the minority condition mitigate but do not eliminate this risk. Flagged groups must therefore be treated as \emph{suspects for human review}, never as findings of misconduct.
+
+\paragraph{Adaptive attackers.}
+An attacker who knows the detector can adapt: by adding noise, colluders can push their largest internal distance above half the median distance, or shrink the gap separating them from honest clients. The robustness experiment of Section~\ref{sec:robustness} measures the cost of one simple form of adaptation (weaker within-group similarity); a determined adversary could do more. Defending against an adaptive adversary who knows the detector is an open problem.
+
+\paragraph{Broader impacts.}
+The positive impact is direct: protecting collaborative training among institutions that cannot share raw data from a coordinated minority silently steering a shared model. The negative impact is equally direct: a false positive accuses honest institutions of collusion, damaging trust and triggering costly investigations. We therefore recommend deployment only with a human in the loop.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We presented a method for detecting \emph{multiple} colluding groups in federated learning, generalising the single-cut MST defences. Multi-seed parallel growing (Bor\r{u}vka's algorithm) grows all candidate groups simultaneously into an MST; a single absolute-gap cut removes every edge above the midpoint of the largest gap, so one cut can return any number of groups; and components with at least two members, in the minority, and much tighter than a typical pair are flagged as suspected colluding groups. On a five-hospital case study, the method recovers the colluding pair $\{A, B\}$ with precision, recall, and F1 of $1.00$ and a false positive rate of $0$, matching both baselines; the same case study shows a ratio-based gap rule would cut inside the honest group. On synthetic multi-group experiments (five seeds per configuration), our method detects every colluding group in the two-group, three-group, and majority-colluder configurations (F1 $= 1.00$ in all three, versus $0.41$--$0.63$ for single-cut Kruskal); under weakened within-group similarity its F1 falls to $0.760$, because the flagging rule misses the larger group. A $0.60$ similarity-threshold baseline ties our method on clean synthetic data, so our advantage is adaptivity and finding all groups in one cut; the recovered partition fluctuates on some seeds (ARI $0.854$ and $0.839$) when the largest gap falls too low. The method is a practical, interpretable multi-group detector; mean-distance flagging and multi-gap cutting are left for future work.
+
+\begin{ack}
+Use unnumbered first level headings for the acknowledgments. All
+acknowledgments go at the end of the paper before the list of references.
+Moreover, you are required to declare funding (financial activities
+supporting the submitted work) and competing interests (related financial
+activities outside the submitted work). More information about this
+disclosure can be found at:
+\url{https://neurips.cc/Conferences/2025/PaperInformation/FundingDisclosure}.
+Do {\bf not} include this section in the anonymized submission, only in the
+final paper.
+\end{ack}
+
+\section*{References}
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\appendix
+
+\section{Five-hospital case study: full recomputation}
+\label{app:case}
+
+This appendix gives every number needed to reproduce the case study of
+Section~\ref{sec:case} by hand. Table~\ref{tab:sim} lists the pairwise
+cosine similarities and the corresponding distances $d = 1 - s$, together
+with each hospital's local accuracy. Table~\ref{tab:gaps} lists the sorted
+MST edge weights with their absolute gaps and ratios, showing that the
+largest absolute gap ($0.34$) and the largest ratio ($14.5$) fall at
+different positions.
+
+\begin{table}[ht]
+\caption{Pairwise cosine similarities $s$, distances $d = 1 - s$, and local accuracies for the five hospitals}
+\label{tab:sim}
+\centering
+\begin{tabular}{lcccccccccc}
+\toprule
+Pair & $A$--$B$ & $A$--$C$ & $A$--$D$ & $A$--$E$ & $B$--$C$ &
+  $B$--$D$ & $B$--$E$ & $C$--$D$ & $C$--$E$ & $D$--$E$ \\
+\midrule
+$s$ & 0.98 & 0.21 & 0.26 & 0.32 & 0.23 & 0.29 & 0.34 & 0.71 & 0.62 & 0.68 \\
+$d$ & 0.02 & 0.79 & 0.74 & 0.68 & 0.77 & 0.71 & 0.66 & 0.29 & 0.38 & 0.32 \\
+\bottomrule
+\end{tabular}
+\medskip
+
+\begin{tabular}{lccccc}
+\toprule
+Hospital & $A$ & $B$ & $C$ & $D$ & $E$ \\
+\midrule
+Local accuracy & 88\% & 85\% & 91\% & 87\% & 86\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\caption{Sorted MST edge weights with absolute gaps and ratios. The largest absolute gap (0.34) is at $0.32 \to 0.66$; the largest ratio (14.5) is at $0.02 \to 0.29$}
+\label{tab:gaps}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Sorted weight $w_{(i)}$ & 0.02 & 0.29 & 0.32 & 0.66 \\
+\midrule
+Absolute gap $w_{(i+1)} - w_{(i)}$ & \multicolumn{1}{c}{0.27} & \multicolumn{1}{c}{0.03} & \multicolumn{1}{c}{0.34} & --- \\
+Ratio $w_{(i+1)} / w_{(i)}$ & \multicolumn{1}{c}{14.5} & \multicolumn{1}{c}{1.10} & \multicolumn{1}{c}{2.06} & --- \\
+\midrule
+Edge & $A$--$B$ & $C$--$D$ & $D$--$E$ & $B$--$E$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{Recomputation steps.}
+(1)~Distances are $1 - s$ from Table~\ref{tab:sim}.
+(2)~Bor\r{u}vka round 1: each singleton's cheapest outgoing edge is
+$A$--$B$ ($0.02$), $C$--$D$ ($0.29$), $D$--$E$ ($0.32$).
+(3)~Round 2: the cheapest edge between $\{A, B\}$ and $\{C, D, E\}$ is
+$B$--$E$ ($0.66$), since the alternatives are $A$--$E$ ($0.68$), $B$--$D$
+($0.71$), $A$--$D$ ($0.74$), $B$--$C$ ($0.77$) and $A$--$C$ ($0.79$).
+(4)~Merge sequence $[0.02, 0.29, 0.32, 0.66]$; total $1.29$.
+(5)~Sorted weights $[0.02, 0.29, 0.32, 0.66]$; absolute gaps $[0.27, 0.03,
+0.34]$; largest gap $0.34$ at $0.32 \to 0.66$; cut point $(0.32 + 0.66)/2
+= 0.49$; remove every edge above $0.49$ (here only $B$--$E$).
+(6)~Components $\{A, B\}$ and $\{C, D, E\}$. Median rule: the ten
+pairwise distances sorted are $[0.02, 0.29, 0.32, 0.38, 0.66, 0.68, 0.71,
+0.74, 0.77, 0.79]$, so the median is $(0.66 + 0.68)/2 = 0.67$ and half the
+median is $0.335$. $\{A, B\}$ is flagged (two members, minority, largest
+internal distance $0.02 < 0.335$); $\{C, D, E\}$ is not (minority test
+fails, $3 \not< 5/2$, and largest internal distance $0.38 > 0.335$; its
+mean internal similarity is $(0.71 + 0.62 + 0.68)/3 = 0.67$, which is no
+longer the criterion).
+(7)~With true colluders $\{A, B\}$: precision $= 1.00$, recall $= 1.00$,
+F1 $= 1.00$, ARI $= 1.00$, NMI $= 1.00$, FPR $= 0$, for all three methods
+(ours, single-cut Kruskal, and the similarity-threshold baseline).
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.75\columnwidth]{figures/fig3_f1.pdf}
+\caption{F1 scores (mean over 5 seeds) on the four synthetic configurations:
+A (2 groups), B (3 groups), C (weakened within-group similarity), D
+(colluders $>50\%$). Error bars show one standard deviation over the 5
+seeds. Ours reaches $1.00$ on A, B, D and $0.76$ on C;
+single-cut Kruskal $0.63$, $0.41$, $0.63$, $0.53$; the $0.60$ threshold
+baseline ties ours throughout.}
+\label{fig:f1}
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\newpage
+\section*{NeurIPS Paper Checklist}
+
+\begin{enumerate}
+
+\item {\bf Claims}
+    \item[] Question: Do the main claims made in the abstract and introduction accurately reflect the paper's contributions and scope?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: The abstract and introduction state the multi-group gap, the method, the case-study result, and the synthetic results reported in Section~5, including the honest statement that the threshold baseline ties our method on clean synthetic data.
+
+\item {\bf Limitations}
+    \item[] Question: Does the paper discuss the limitations of the work performed by the authors?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: Section~6 is a dedicated discussion of limitations, covering the threshold baseline tying our method on clean data, ARI fluctuation from low cut points, the fragile maximum-distance flagging rule under noise, single-round detection, synthetic scale, non-IID false positives, and adaptive attackers.
+
+\item {\bf Theory assumptions and proofs}
+    \item[] Question: For each theoretical result, does the paper provide the full set of assumptions and a complete (and correct) proof?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: The only theoretical claim is that the growing stage constructs an MST, proved by a cut-property sketch in Section~4.4 with citations to the classical sources; no new theorem is claimed.
+
+\item {\bf Experimental result reproducibility}
+    \item[] Question: Does the paper fully disclose all the information needed to reproduce the main experimental results of the paper to the extent that it affects the main claims and/or conclusions of the paper (regardless of whether the code and data are provided or not)?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: The case study is reproducible by hand from Appendix~A, and the synthetic setups (distributions, seeds, metrics, baselines) are fully specified in Section~5; the experiment script is \texttt{canonical\_multigroup\_experiments.py} in the \texttt{experiments/} directory.
+
+\item {\bf Open access to data and code}
+    \item[] Question: Does the paper provide open access to the data and code, with sufficient instructions to faithfully reproduce the main experimental results, as described in supplemental material?
+    \item[] Answer: \answerNo{}
+    \item[] Justification: Code is not yet publicly released; the experiment script (\texttt{canonical\_multigroup\_experiments.py} in the \texttt{experiments/} directory) exists and the authors intend to release an anonymised reproduction script with the camera-ready version.
+
+\item {\bf Experimental setting/details}
+    \item[] Question: Does the paper specify all the training and test details (e.g., data splits, hyperparameters, how they were chosen, type of optimizer, etc.) necessary to understand the results?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: Section~5 specifies all four configurations, the generative distributions, the seeds, the baselines, and the metrics; there is no model training involved.
+
+\item {\bf Experiment statistical significance}
+    \item[] Question: Does the paper report error bars suitably and correctly defined or other appropriate information about the statistical significance of the experiments?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: All synthetic results are reported as mean $\pm$ standard deviation over 5 seeds (Tables~\ref{tab:synthetic}--\ref{tab:robustness}), so the variability across seeds---including the large ARI standard deviations on Configurations B and D---is visible; the case study is a single deterministic instance.
+
+\item {\bf Experiments compute resources}
+    \item[] Question: For each experiment, does the paper provide sufficient information on the computer resources (type of compute workers, memory, time of execution) needed to reproduce the experiments?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: Section~4.4 states the complexity; all experiments are lightweight matrix computations on a single CPU, with no GPU and no training.
+
+\item {\bf Code of ethics}
+    \item[] Question: Does the research conducted in the paper conform, in every respect, with the NeurIPS Code of Ethics \url{https://neurips.cc/public/EthicsGuidelines}?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: The work uses only synthetic and illustrative data, involves no human subjects, and its dual-use risks are discussed in Section~6.
+
+\item {\bf Broader impacts}
+    \item[] Question: Does the paper discuss both potential positive societal impacts and negative societal impacts of the work performed?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: Section~6 discusses the positive impact (protecting collaborative training) and the negative impacts (false accusations against honest institutions, exclusion of legitimate participants).
+
+\item {\bf Safeguards}
+    \item[] Question: Does the paper describe safeguards that have been put in place for responsible release of data or models that have a high risk for misuse (e.g., pretrained language models, image generators, or scraped datasets)?
+    \item[] Answer: \answerNA{}
+    \item[] Justification: The paper releases no models or datasets.
+
+\item {\bf Licenses for existing assets}
+    \item[] Question: Are the creators or original owners of assets (e.g., code, data, models), used in the paper, properly credited and are the license and terms of use explicitly mentioned and properly respected?
+    \item[] Answer: \answerNA{}
+    \item[] Justification: No existing assets are used; the synthetic data are generated by the authors and the case study is their own illustrative data.
+
+\item {\bf New assets}
+    \item[] Question: Are new assets introduced in the paper well documented and is the documentation provided alongside the assets?
+    \item[] Answer: \answerNA{}
+    \item[] Justification: The paper releases no new assets; the synthetic generator is described in Section~5 but its code is not yet released.
+
+\item {\bf Crowdsourcing and research with human subjects}
+    \item[] Question: For crowdsourcing experiments and research with human subjects, does the paper include the full text of instructions given to participants and screenshots, if applicable, as well as details about compensation (if any)?
+    \item[] Answer: \answerNA{}
+    \item[] Justification: The paper involves no crowdsourcing or human subjects.
+
+\item {\bf Institutional review board (IRB) approvals or equivalent for research with human subjects}
+    \item[] Question: Does the paper describe potential risks incurred by study participants, whether such risks were disclosed to the subjects, and whether Institutional Review Board (IRB) approvals (or an equivalent approval/review based on the requirements of your country or institution) were obtained?
+    \item[] Answer: \answerNA{}
+    \item[] Justification: The paper involves no human subjects.
+
+\item {\bf Declaration of LLM usage}
+    \item[] Question: Does the paper describe the usage of LLMs if it is an important, original, or non-standard component of the core methods in this research? Note that if the LLM is used only for writing, editing, or formatting purposes and does not impact the core methodology, scientific rigorousness, or originality of the research, declaration is not required.
+    \item[] Answer: \answerNA{}
+    \item[] Justification: LLMs were used only for writing and editing assistance, not as a component of the core methodology.
+
+\end{enumerate}
+
+\end{document}
