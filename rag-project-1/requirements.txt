@@ -13,4 +13,5 @@ rank-bm25>=0.2.2  # 占位，未接入
 ragas>=0.2  # 占位，未接入
 pydantic>=2.0
 python-dotenv>=1.0
+httpx>=0.28  # async HTTP client (app/async_client.py); already present as a transitive dep
 pytest>=8.0

@@ -67,6 +67,7 @@ from pathlib import Path
 from typing import Any
 
 from app.decorators import memoize, timed
+from app.streaming import batched
 
 try:
     import jieba
@@ -109,6 +110,11 @@ MAX_CHUNKS_PER_DOC = 1
 # 10 / 15 / 20 on the 100-item set -- change this only with measured
 # numbers behind it (see README "重排候选池").
 DEFAULT_CANDIDATE_K = 10
+
+# Chroma 批量入库的一批大小：一次 col.add 写多少个 chunk。500 是个
+# 保守值——单次调用的 payload 和内存都有界；当前语料 76 个 chunk，
+# 不满一批，就是一次调用。语料变大也不用改代码。
+CHROMA_ADD_BATCH_SIZE = 500
 
 
 def diversify_ranking(ranked: list[tuple[dict[str, Any], float]], top_k: int, max_per_doc: int = MAX_CHUNKS_PER_DOC) -> list[tuple[dict[str, Any], float]]:
@@ -497,11 +503,16 @@ class VectorStore:
         if col.count() != len(self.docs) or existing != set(self.ids):
             client.delete_collection(name=collection_name)
             col = client.create_collection(name=collection_name, embedding_function=ef)
-            col.add(
-                ids=self.ids,
-                documents=[d["text"] for d in self.docs],
-                metadatas=[{"doc_id": d["doc_id"], "chunk_id": d["chunk_id"]} for d in self.docs],
-            )
+            # 批量入库：一次 add 全量 chunk 在小语料上没问题，但语料变大后
+            # 单次调用的 payload 和内存都会涨；按 CHROMA_ADD_BATCH_SIZE
+            # 切批写入，最终集合状态和一次写完完全一致（id 不重叠）。
+            # 当前语料 76 个 chunk，不满一批，就是一次调用，行为不变。
+            for batch in batched(self.docs, CHROMA_ADD_BATCH_SIZE):
+                col.add(
+                    ids=[d["chunk_id"] for d in batch],
+                    documents=[d["text"] for d in batch],
+                    metadatas=[{"doc_id": d["doc_id"], "chunk_id": d["chunk_id"]} for d in batch],
+                )
         self._collection = col
 
     def search_indices(self, query: str, top_k: int = 5, history: list[str] | None = None) -> list[tuple[int, float]]:

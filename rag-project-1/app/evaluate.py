@@ -45,6 +45,7 @@ from app.retrieval import (
     get_reranker,
     rewrite_query,
 )
+from app.streaming import iter_jsonl
 
 BASE = Path(__file__).resolve().parent.parent
 QA_PATH = BASE / "eval" / "qa_seed_20.jsonl"
@@ -57,7 +58,16 @@ logger = logging.getLogger(__name__)
 
 
 def _load_items(qa_path: Path = QA_PATH) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in qa_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    """Load QA items from a JSONL file (streaming read, then materialize).
+
+    流式读：``iter_jsonl`` 逐行惰性产出，这里再收成 list——调用方
+    （by_id 历史查找、--start/--limit 切片）本来就需要全量随机访问，
+    所以 list 还是要建的；省内存的收益在“读文件”这一步（一次只留
+    一行在内存里），不在结果上。行为变化只有一点：坏行以前直接抛
+    JSONDecodeError，现在跳过并记一条 WARNING——真实题库
+    （qa_100.jsonl、qa_seed_20.jsonl）实测 0 坏行，结果完全一致。
+    """
+    return list(iter_jsonl(qa_path))
 
 
 def _history_for(item: dict[str, Any], by_id: dict[str, dict[str, Any]], rewrite: bool) -> list[str]:
