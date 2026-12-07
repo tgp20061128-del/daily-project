@@ -25,6 +25,8 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Protocol
 
+from app.decorators import timed
+
 SYSTEM_PROMPT = (
     "你是 RAG 问答助手。只根据下面提供的资料回答问题，不要使用资料以外的知识。"
     "如果资料中没有答案，直接说资料中没有相关内容，不要编造。"
@@ -173,6 +175,7 @@ class OpenAICompatibleClient:
         return content.strip()
 
 
+@timed()
 def generate_answer(question: str, passages: list[dict[str, str]],
                     client: ChatClient | None = None,
                     config: LLMConfig | None = None) -> str | None:

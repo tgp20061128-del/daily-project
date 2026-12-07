@@ -66,6 +66,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from app.decorators import memoize, timed
+
 try:
     import jieba
 except ImportError:  # stdlib-only fallback: character bigrams
@@ -183,8 +185,13 @@ def content_tokens(text: str) -> list[str]:
     return [t for t in tokenize(text) if len(t) >= 2 and not _NUMERIC_RE.fullmatch(t)]
 
 
+@memoize(maxsize=1024)
 def rewrite_query(question: str, history: list[str] | None = None) -> str:
     """Expand an elliptical follow-up question with content words from history.
+
+    评测里同一题要在 bm25 / hybrid / rerank 多个模式下各查一遍，history 列表
+    是不可哈希的——@memoize 会先把它转成元组再算键，所以能命中缓存；
+    返回值是 str（不可变），缓存同一份对象是安全的。
 
     ``history`` is prior question texts, oldest first. Content tokens
     (see ``content_tokens``: jieba-segmented, stopwords removed,
@@ -275,6 +282,7 @@ class BM25:
         """True when the top hit is too weak to answer the query."""
         return gate_refuses(self.tokenized, query, top_idx, vocab=self.idf)
 
+    @timed()
     def search(self, query: str, top_k: int = 5, history: list[str] | None = None, diversify: bool = True, max_per_doc: int = MAX_CHUNKS_PER_DOC) -> list[tuple[dict[str, Any], float]]:
         """Top-k [(doc, score)] best first, or [] when the gate refuses.
 
@@ -554,6 +562,7 @@ class HybridRetriever:
         vec_ranked = [i for i, _ in self.vector_store.search_indices(query, top_k=len(self.docs))]
         return rrf_fuse([bm25_ranked, vec_ranked], self.rrf_k)
 
+    @timed()
     def search(self, query: str, top_k: int = 5, history: list[str] | None = None, diversify: bool = True, max_per_doc: int = MAX_CHUNKS_PER_DOC) -> list[tuple[dict[str, Any], float]]:
         query = rewrite_query(query, history)
         fused = self._fused_ranking(query)
