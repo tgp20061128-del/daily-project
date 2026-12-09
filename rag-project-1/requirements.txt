@@ -17,3 +17,6 @@ httpx>=0.28  # async HTTP client (app/async_client.py); already present as a tra
 pytest>=8.0
 sqlalchemy>=2.0
 pyjwt>=2.8
+numpy>=2.0
+pandas>=2.2
+scikit-learn>=1.5

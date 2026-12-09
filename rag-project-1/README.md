@@ -273,3 +273,7 @@ curl -X POST localhost:8000/ask -H 'Content-Type: application/json' \
   `GET /me` (JWT + rate limit)
 - Docker: `JWT_SECRET=<your-secret> docker compose up --build` (port 8000)
 - Health check: `bash scripts/healthcheck.sh`
+- Predict: `POST /api/v1/predict/source` (TF-IDF + LogReg, 5-fold CV 0.781).
+  `data/news.jsonl` and `data/source_clf.pkl` are runtime artifacts, not in the repo.
+  Reproduce: `python -m app.news_crawl` then `python notebooks/week6_ml.py`;
+  before training, the endpoint returns 503.
