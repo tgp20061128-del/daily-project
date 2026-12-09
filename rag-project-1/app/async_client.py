@@ -39,6 +39,8 @@ from typing import Any, Coroutine, Protocol, Sequence
 
 import httpx
 
+from app.contexts import sanitized_no_proxy, temporary_env
+
 from app.generate import (
     LLMConfig,
     LLMConnectionError,
@@ -108,14 +110,19 @@ class AsyncChatClient:
         if client is not None:
             self._client = client
         else:
-            self._client = httpx.AsyncClient(
-                transport=transport,
-                timeout=timeout,
-                headers={
-                    "Content-Type": "application/json",
-                    "User-Agent": BROWSER_UA,
-                },
-            )
+            # httpx parses NO_PROXY at construction and chokes on
+            # unbracketed IPv6 entries in this sandbox; sanitize
+            # only for construction, restore env after (Day 11/13).
+            clean = sanitized_no_proxy()
+            with temporary_env(NO_PROXY=clean, no_proxy=clean):
+                self._client = httpx.AsyncClient(
+                    transport=transport,
+                    timeout=timeout,
+                    headers={
+                        "Content-Type": "application/json",
+                        "User-Agent": BROWSER_UA,
+                    },
+                )
 
     async def __aenter__(self) -> "AsyncChatClient":
         return self

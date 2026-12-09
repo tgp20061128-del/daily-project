@@ -34,6 +34,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from app.contexts import atomic_write_json_text
 from app.ingest import build_index
 from app.retrieval import (
     BM25,
@@ -228,7 +229,7 @@ def run(embedding: str = "default", out_path: Path = RESULTS_PATH, qa_path: Path
         "note": (f"Corpus is {n_docs} docs / {len(chunks)} chunks; top1_accuracy is the "
                  "more discriminating number when the corpus is small."),
     }
-    out_path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_json_text(out_path, json.dumps(results, ensure_ascii=False, indent=2))
     logger.info("qa: %s (%s items)  corpus: %s docs / %s chunks  rewrite: %s (%s items with history)",
                 qa_path, len(items), n_docs, len(chunks), rewrite, n_history)
     logger.info("embedding: %s -> %s", embedding, out_path)

@@ -15,3 +15,5 @@ pydantic>=2.0
 python-dotenv>=1.0
 httpx>=0.28  # async HTTP client (app/async_client.py); already present as a transitive dep
 pytest>=8.0
+sqlalchemy>=2.0
+pyjwt>=2.8

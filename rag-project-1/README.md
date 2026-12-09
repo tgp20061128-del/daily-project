@@ -264,3 +264,12 @@ curl -X POST localhost:8000/ask -H 'Content-Type: application/json' \
 ## 注意事项
 - 样例语料是我写的通用 RAG 基础知识，不是权威论文；正式评测集要用你自己的文档重写期望答案。
 - 不要把真实 API Key 写进代码或聊天，只放 `.env`（已在 `.gitignore` 建议中）。
+
+## AI News API (Week 3-4)
+
+- Run: `JWT_SECRET=<your-secret> uvicorn app.api:app --reload`, docs at `/docs`
+- Endpoints: `GET /health`, `GET /news` (JSONL), `POST /news` (validated),
+  `GET|POST /db/news` (SQLite), `GET /api/v1/news`, `POST /api/v1/news/import` (JWT),
+  `GET /me` (JWT + rate limit)
+- Docker: `JWT_SECRET=<your-secret> docker compose up --build` (port 8000)
+- Health check: `bash scripts/healthcheck.sh`

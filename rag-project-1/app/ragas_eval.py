@@ -46,6 +46,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Callable
 
+from app.contexts import TimedBlock, atomic_write_json_text
 from app.evaluate import _history_for, _load_items
 from app.generate import (
     ChatClient,
@@ -273,8 +274,9 @@ def _results_skeleton(qa_path: str | Path, embedding: str, chunks: list[dict[str
 def _run_mode_setting(results: dict[str, Any], key: str, search_fn: Callable[[str, list[str]], list[tuple[dict[str, Any], float]]], items: list[dict[str, Any]], by_id: dict[str, dict[str, Any]], chunks_per_doc: dict[str, int], rw: bool, out_path: Path) -> None:
     """Score one mode+rewrite setting, log it, and persist the file."""
     logger.info("[%s] running ...", key)
-    results["modes"][key] = _score_items(
-        search_fn, items, by_id, chunks_per_doc, rewrite=rw)
+    with TimedBlock(f"[{key}] scoring", logger):
+        results["modes"][key] = _score_items(
+            search_fn, items, by_id, chunks_per_doc, rewrite=rw)
     r = results["modes"][key]
     logger.info("[%s] n=%s CP=%s CR=%s (max %s) MRR=%s H@1=%s H@3=%s refusal=%s/%s",
                 key, r["n_scored"], r["context_precision"], r["context_recall"],
@@ -283,7 +285,7 @@ def _run_mode_setting(results: dict[str, Any], key: str, search_fn: Callable[[st
     # Write after every mode, not just at the end: a rerank run
     # takes ~20 min per setting on CPU, and an interrupted run
     # must not lose the modes that already finished.
-    out_path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_json_text(out_path, json.dumps(results, ensure_ascii=False, indent=2))
 
 
 def run(embedding: str = "bge-small-zh-v1.5", out_path: Path = RESULTS_PATH, qa_path: Path = QA_PATH,
@@ -700,7 +702,7 @@ def _run_all_answer_modes(modes: list[str], rewrite_settings: list[bool], items:
                 key, mode, rw, items, by_id, search_fns,
                 answer_client, llm_judge, embed_fn, judge)
             results["modes"][key] = entry
-            out_path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+            atomic_write_json_text(out_path, json.dumps(results, ensure_ascii=False, indent=2))
             if stopped:
                 return
 
