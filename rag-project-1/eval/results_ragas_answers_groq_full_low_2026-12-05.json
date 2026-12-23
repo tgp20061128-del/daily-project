@@ -1,0 +1,793 @@
+{
+  "method": "RAGAS answer-side metrics at top_k=3: faithfulness (supported claims / total claims) and answer relevancy (mean cosine similarity between the original question and the questions the judge generates from the answer). Answers are generated per item from the retrieved passages.",
+  "qa_file": "/home/hatch/workspace/goals/daily-study-plan-and-paper-push/files/rag-project-1/eval/qa_100.jsonl",
+  "corpus": {
+    "docs": 7,
+    "chunks": 76,
+    "chunks_per_doc": {
+      "01-rag-intro.md": 2,
+      "02-rag-evaluation.md": 2,
+      "03-hybrid-retrieval.md": 15,
+      "04-embedding-rerank.md": 16,
+      "05-chunking-advanced.md": 14,
+      "06-deployment-cost.md": 13,
+      "07-hallucination-refusal.md": 14
+    }
+  },
+  "top_k": 3,
+  "embedding": "bge-small-zh-v1.5",
+  "judge": "llm",
+  "judge_label": "vault (custom.groq, openai/gpt-oss-120b), reasoning_effort=low",
+  "sample": {
+    "total": 100,
+    "scored_per_run": 80,
+    "refusal_excluded_per_run": 20
+  },
+  "definitions": {
+    "faithfulness": "RAGAS: supported claims / total claims in the generated answer, judged against the retrieved passages. None when the answer has no claims.",
+    "answer_relevancy": "RAGAS: mean cosine similarity between the original question and the questions the judge generates from the answer (bge-small-zh-v1.5 embeddings unless --embedding says otherwise). None when the judge generates no questions.",
+    "missed": "Non-refusal items whose retrieval returned nothing, so no answer exists to score.",
+    "errors": "Items excluded because an LLM call failed (generation or judging); recorded in details, never scored 0.",
+    "refusal_handling": "The 20 no_answer items are excluded from both denominators (refusing is a gate decision); refusal_correct/refusal_total are counted separately per mode.",
+    "fake_judge_warning": "With --judge fake, answers echo the passages and verdicts are lexical overlap, so faithfulness is expected near 1.0. That only proves the wiring; real numbers need --judge llm with a configured key."
+  },
+  "modes": {
+    "bm25": {
+      "judge": "llm",
+      "rewrite": false,
+      "n_scored": 80,
+      "missed": 0,
+      "errors": 0,
+      "refusal_correct": 20,
+      "refusal_total": 20,
+      "stopped_early": false,
+      "stop_reason": null,
+      "faithfulness": 0.9142,
+      "answer_relevancy": 0.7574,
+      "per_category": {
+        "cross_doc": {
+          "n": 20,
+          "faithfulness": 0.8318,
+          "answer_relevancy": 0.7862
+        },
+        "fact": {
+          "n": 20,
+          "faithfulness": 0.9433,
+          "answer_relevancy": 0.8085
+        },
+        "format_citation": {
+          "n": 20,
+          "faithfulness": 0.9667,
+          "answer_relevancy": 0.6813
+        },
+        "multi_turn": {
+          "n": 20,
+          "faithfulness": 0.915,
+          "answer_relevancy": 0.7537
+        }
+      },
+      "details": [
+        {
+          "id": "fact-01",
+          "category": "fact",
+          "answer": "检索增强生成（Retrieval‑Augmented Generation，RAG）是一种让大语言模型在回答问题之前，先从外部知识库中检索相关文档片段，再把这些片段作为上下文交给模型生成答案的技术，旨在减少幻觉并让答案有据可查【01-rag-intro.md:0】。其典型流程包括文档解析与切分、向量化与索引、检索以及生成四个步骤【01-rag-intro.md:0】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.6846070048061071,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-02",
+          "category": "fact",
+          "answer": "RAG 文档切分时，常把每块的大小控制在 **300 到 800 个字符** 之间；相邻块之间通常保留 **50 到 100 个字符** 的重叠，以防关键句被截断【01-rag-intro.md:01-rag-intro.md#0】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.831803173522199,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-03",
+          "category": "fact",
+          "answer": "混合检索比单一检索好，主要有以下原因：\n\n1. **弥补单一检索的短板**：向量检索擅长捕捉语义相似的内容，但对精确术语、编号、人名等不敏感；关键词检索（BM25）则能精确匹配这些细节，却不懂同义词。混合检索同时使用两者，先各取 Top‑K 再合并去重，既能覆盖精确匹配，又能覆盖语义匹配，从而提升召回率和覆盖面【01-rag-intro.md:01-rag-intro.md#1】。  \n\n2. **提升检索质量**：通过先用 BM25 再用向量检索（或反向），可以在粗排阶段获得更丰富的候选块，为后续的重排（rerank）提供更好的输入，进一步提升上下文质量【03-hybrid-retrieval.md:03-hybrid-retrieval.md#0】。  \n\n3. **降低幻觉风险**：混合检索能够更完整地检索到相关信息，减少模型在缺乏上下文时自行编造答案的机会，有助于实现检索不到时拒答、只依据提供上下文作答的幻觉控制策略【03-hybrid-retrieval.md:03-hybrid-retrieval.md#0】。  \n\n综上，混合检索通过结合向量检索和关键词检索的优势，克服各自的局限，提升召回率、上下文质量和答案可靠性。",
+          "faithfulness": 0.2,
+          "answer_relevancy": 0.7144060304248017,
+          "n_claims": 5,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-04",
+          "category": "fact",
+          "answer": "在 RAG 流程中，**重排（reranker）** 位于检索（粗排）之后、生成模型调用之前。它的作用是对粗排得到的 20‑50 条候选文档块进行二次精排，使用交叉编码器等模型逐对打分，只保留得分最高的 3‑5 条块交给生成模型。这样可以显著提升交给生成模型的上下文质量，是提升 RAG 系统效果最划算的优化手段之一【01-rag-intro.md:1】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8342406062134984,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-01",
+          "category": "cross_doc",
+          "answer": "切分策略会直接影响检索阶段能否把标准答案所需的关键信息找出来，从而影响 **上下文召回率**（即标准答案所需的关键信息被检索到的比例）：\n\n1. **块太小** → 上下文被过度碎片化，关键句子可能被切在不同块之间，检索时单块匹配度下降，导致需要的关键信息未被检出，召回率下降。  \n2. **块太大** → 每块包含大量无关内容，检索模型倾向于返回与查询相似度较高的整体块，但其中关键信息被噪声稀释，检索排序可能被误导，同样导致关键片段未被选中，召回率下降。  \n3. **适当的块大小（300‑800字符）并保留 50‑100 字符重叠** 能在保证上下文完整性的同时避免噪声过多，使得检索模型更容易捕获完整的关键句子，从而提升上下文召回率。  \n\n因此，切分策略通过平衡上下文完整性与噪声量，决定了检索到的块中是否包含答案所需的关键信息，进而决定 **Context recall（上下文召回率）** 的高低。  \n[01-rag-intro.md:01-rag-intro.md#0] [02-rag-evaluation.md:02-rag-evaluation.md#0]",
+          "faithfulness": 0.0,
+          "answer_relevancy": 0.6865050345570962,
+          "n_claims": 5,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-02",
+          "category": "cross_doc",
+          "answer": "重排（rerank）在检索之后、生成之前对候选块进行精排，只保留得分最高的少数块交给生成模型。因为它把“召回率高的粗排”中可能包含大量无关句子的块筛掉，只留下最相关的几块，所以能够 **显著提升交给模型的上下文质量**，即提升 **Context precision（上下文精确率）**【02-rag-evaluation.md:02-rag-evaluation.md#0】。换句话说，使用重排后，检索到的块中真正相关的比例会更高，从而提高上下文精确率。",
+          "faithfulness": 0.3333333333333333,
+          "answer_relevancy": 0.6601552406936836,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-03",
+          "category": "cross_doc",
+          "answer": "幻觉控制的目标正是提升 **Faithfulness（忠实度）**。  \n\n- **Faithfulness** 定义为答案的每一句话都必须在检索到的上下文中找到依据【02-rag-evaluation.md:02-rag-evaluation.md#0】。  \n- **幻觉控制** 通过三件底线措施来保证答案只来源于上下文：  \n  1. 检索不到相关内容时 **明确拒答**，而不是凭记忆编造答案；  \n  2. 要求模型 **只依据提供的上下文作答**，超出上下文的内容直接说明不知道；  \n  3. **答案必须带引用**，标明每句话来源的文档和块，便于人工核查【07-hallucination-refusal.md:07-hallucination-refusal.md#0】。  \n\n这三项措施直接对应 Faithfulness 的要求：  \n- 拒答避免了“检索不到却编造答案”的幻觉，保证答案有上下文支撑；  \n- 只依据上下文作答确保答案的每句话都能在检索块中找到依据；  \n- 引用标注提供了可验证的依据，帮助检查答案是否完全由检索上下文支撑。  \n\n因此，**幻觉控制** → **忠实度** 的对应关系是：通过拒答、上下文约束和引用校验三项底线手段，消除模型的幻觉，从而实现高忠实度的答案。",
+          "faithfulness": 0.6363636363636364,
+          "answer_relevancy": 0.7255846722415447,
+          "n_claims": 11,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-04",
+          "category": "cross_doc",
+          "answer": "一次只改一个变量的实验叫**消融实验**。它的作用是**只能把分数或指标的变化归因到被改动的那个变量本身**，从而明确每个优化到底贡献了多少；没有基线对比的“优化”只能是猜测，无法判断是哪一步改动导致了效果提升或下降【02-rag-evaluation.md:02-rag-evaluation.md#1】。因此在做消融实验时必须一次只改一个变量。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8252967578651603,
+          "n_claims": 5,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-01",
+          "category": "multi_turn",
+          "answer": "相较于单纯的向量检索，加入置信度评估的混合检索方案具有以下优势：\n\n1. **降低幻觉风险**  \n   - 置信度法不仅看向量检索分数，还评估生成环节的信心，弱支撑句子比例高时会降级或删减答案，从而显著提升拒答的准确率（88%）并降低误拒率（4%），优于仅用阈值法的表现【07-hallucination-refusal.md:2】。\n\n2. **更精准的答案过滤**  \n   - 通过先用阈值法剔除明显无依据的问题，再用置信度法筛掉生成信心不足的答案，组合后拒答准确率可达93%，误拒率仅5%，比单纯向量分数过滤更有效【07-hallucination-refusal.md:2】。\n\n3. **对检索分数波动的鲁棒性**  \n   - 向量检索分数受模型、库大小、块长度等因素影响较大，可能出现整体偏移导致融合结果失真；置信度评估引入了答案与上下文的相似度作为第二信号，能够在检索分数不稳定时提供额外判断依据【03-hybrid-retrieval.md:4】。\n\n4. **可接受的额外开销**  \n   - 置信度估算仅使用句子相似度，单次查询额外耗时约20 ms，成本低、易于在现有检索流水线中加入【07-hallucination-refusal.md:2】。\n\n综上，结合置信度评估的混合检索在提升答案可靠性、降低幻觉、增强对检索分数波动的容错能力方面，相比单纯向量检索具有明显优势。",
+          "faithfulness": 0.8,
+          "answer_relevancy": 0.6264381460727763,
+          "n_claims": 5,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-02",
+          "category": "multi_turn",
+          "answer": "重叠的取值范围是 **五十到一百字符**，在实际系统中常规取值为 **八十字符**【05-chunking-advanced.md:05-chunking-advanced.md#3】.",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7605058968213187,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-03",
+          "category": "multi_turn",
+          "answer": "在 RAGAS 四个核心指标中，**Answer relevancy（答案相关性）** 用来衡量答案是否真正回答了问题【02-rag-evaluation.md:02-rag-evaluation.md#0】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5661938290100007,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-04",
+          "category": "multi_turn",
+          "answer": "如果在失败案例中发现是 **检索没召回**，则下一步应先针对检索进行改进——例如调整切分大小、补充词表、改进分词或更换检索模型等，而不是先改提示词或拒答阈值【02-rag-evaluation.md:02-rag-evaluation.md#1】。这样可以先解决召回不足的问题，再评估是否需要进一步的优化。",
+          "faithfulness": 0.75,
+          "answer_relevancy": 0.7629562958503029,
+          "n_claims": 4,
+          "n_questions": 3
+        },
+        {
+          "id": "format-01",
+          "category": "format_citation",
+          "answer": "检索增强生成（RAG）是一种在大语言模型回答问题前先检索外部知识库的相关文档片段，并将这些片段作为上下文交给模型生成答案的技术。[01-rag-intro.md:01-rag-intro.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5752273789892776,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "format-02",
+          "category": "format_citation",
+          "answer": "RAGAS 的四个核心指标是：\n\n1. **Faithfulness（忠实度）**——衡量答案是否完全由检索到的上下文支撑，答案里每句话都应在上下文中找到依据。  \n   【02-rag-evaluation.md:02-rag-evaluation.md#0】\n\n2. **Answer relevancy（答案相关性）**——衡量答案是否真正回答了问题。  \n   【02-rag-evaluation.md:02-rag-evaluation.md#0】\n\n3. **Context precision（上下文精确率）**——衡量检索到的块里有多少是真正相关的。  \n   【02-rag-evaluation.md:02-rag-evaluation.md#0】\n\n4. **Context recall（上下文召回率）**——衡量标准答案所需的关键信息有多少被检索到了。  \n   【02-rag-evaluation.md:02-rag-evaluation.md#0】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5981816931078106,
+          "n_claims": 4,
+          "n_questions": 3
+        },
+        {
+          "id": "format-03",
+          "category": "format_citation",
+          "answer": "- **文档解析与切分**：把 PDF、Word、网页等原始文档切成小块（每块几百字符），常用按标题和段落切分，块大小 300‑800 字符，块间保留 50‑100 字符重叠，以防关键句被截断【01-rag-intro.md:01-rag-intro.md#0】  \n- **向量化与索引**：将每个切分后的块编码为向量并存入向量库，以支持高效相似度检索【01-rag-intro.md:01-rag-intro.md#0】  \n- **检索**：用户提问时，根据问题向量在向量库中检索出最相关的若干块，作为上下文提供给生成模型【01-rag-intro.md:01-rag-intro.md#0】  \n- **生成**：将问题与检索到的文档块一起输入大语言模型，生成带引用的答案，引用标明来源文档及块号，以便核查【01-rag-intro.md:01-rag-intro.md#0】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.6762024516871833,
+          "n_claims": 4,
+          "n_questions": 3
+        },
+        {
+          "id": "format-04",
+          "category": "format_citation",
+          "answer": "1. 检索不到相关内容时明确拒答，而不是编造答案【07-hallucination-refusal.md:07-hallucination-refusal.md#0】  \n2. 要求模型只依据提供的上下文作答，超出上下文的问题直接说明不知道【07-hallucination-refusal.md:07-hallucination-refusal.md#0】  \n3. 答案必须带引用，标明每句话来自哪篇文档的哪一块，方便人工核查【07-hallucination-refusal.md:07-hallucination-refusal.md#0】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.42756225860871977,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-05",
+          "category": "fact",
+          "answer": "RRF（Reciprocal Rank Fusion）的融合分数计算公式为：\n\n\\[\n\\text{score} = \\frac{1}{k + r_1} \\;+\\; \\frac{1}{k + r_2}\n\\]\n\n其中，\\(r_1\\) 为文档块在向量检索路线的排名，\\(r_2\\) 为同一块在关键词检索路线的排名，\\(k\\) 是用于平滑的常数。  \n\n在示例配置中，\\(k\\) 取 **60**，这是在实践中反复验证的取值【03-hybrid-retrieval.md:03-hybrid-retrieval.md#5】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7504561028063051,
+          "n_claims": 4,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-06",
+          "category": "fact",
+          "answer": "资料中只给出了 RRF 融合在默认参数下的整体召回率为 84 %，并未提供 k = 10、k = 60、k = 100 时各自的融合召回率。因此，资料中没有相关内容。",
+          "faithfulness": 0.6666666666666666,
+          "answer_relevancy": 0.8683123425201486,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-07",
+          "category": "fact",
+          "answer": "资料中只给出了 **混合检索** 相对于均分权重的 **提升幅度**（如事实类问题提升 4 个百分点、概念类问题提升 3 个百分点、整体提升约 2 个百分点），以及不同权重配置的调优方法，但没有给出 **单独使用向量检索** 或 **单独使用 BM25** 的具体召回率数值，也没有给出 **混合后** 的绝对召回率。因此，资料中没有这三个具体数值的相关内容。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7188079527836456,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-08",
+          "category": "fact",
+          "answer": "- 每条检索路线各取 **二十个** 候选块。  \n- 融合去重后得到 **二十五到三十五个** 不重复的块。  \n\n[03-hybrid-retrieval.md:03-hybrid-retrieval.md#10]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8240248811959631,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-09",
+          "category": "fact",
+          "answer": "融合去重使用的交并比阈值为 **0.85**。在该阈值下，实验结果显示：\n\n- 重复内容在上下文中的占比降至 **4% 以下**；\n- 召回率仅下降 **0.5 个百分点**。\n\n相比之下，阈值设为 0.7 会导致召回率下降 2 个百分点，设为 0.95 则仍有约 18% 的重复内容残留。[03-hybrid-retrieval.md:03-hybrid-retrieval.md#11]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8075642211843673,
+          "n_claims": 5,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-10",
+          "category": "fact",
+          "answer": "- MiniLM：384 维 [04-embedding-rerank.md:04-embedding-rerank.md#5]  \n- bge‑small：512 维 [04-embedding-rerank.md:04-embedding-rerank.md#5]  \n- bge‑base：768 维 [04-embedding-rerank.md:04-embedding-rerank.md#5]  \n- bge‑large：1024 维 [04-embedding-rerank.md:04-embedding-rerank.md#5]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7222759042669068,
+          "n_claims": 4,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-11",
+          "category": "fact",
+          "answer": "将向量维度从 384 提升到 1024 时，召回率整体会从约 **71 %** 提升到约 **80 %**，即提升约 **9 个百分点**。  \n具体提升过程呈递减趋势：\n\n- 384 → 512 维：召回率 71 % → 76 %，提升 5 %点  \n- 512 → 768 维：召回率 76 % → 79 %，提升 3 %点  \n- 768 → 1024 维：召回率 79 % → 80 %，提升 1 %点  \n\n因此，维度从 384 升到 1024 时，召回率大约提升了 9 %点，且提升幅度随维度增大而递减。  \n[04-embedding-rerank.md:04-embedding-rerank.md#1]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7848043430040831,
+          "n_claims": 6,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-12",
+          "category": "fact",
+          "answer": "- MiniLM 的上下文长度为 256 个词元，约 400‑500 汉字；bge 系列为 512 个词元，约 800‑1000 汉字【04-embedding-rerank.md:04-embedding-rerank.md#2】。  \n- 当块长为 800 字符时，MiniLM 的召回率下降到约 65%；bge‑small 的召回率保持在约 75%【04-embedding-rerank.md:04-embedding-rerank.md#2】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8340568475023048,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-13",
+          "category": "fact",
+          "answer": "- 候选 10 个时：重排耗时约 **90 毫秒**，召回率约 **78 %**【04-embedding-rerank.md:04-embedding-rerank.md#9】  \n- 候选 20 个时：重排耗时约 **180 毫秒**，召回率约 **84 %**【04-embedding-rerank.md:04-embedding-rerank.md#9】  \n- 候选 50 个时：重排耗时约 **450 毫秒**，召回率约 **87 %**【04-embedding-rerank.md:04-embedding-rerank.md#9】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7588379219314562,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-14",
+          "category": "fact",
+          "answer": "资料中只提到 **bge‑small 在中文评测集上的召回率比 MiniLM 高约 5 个百分点**，而 **MiniLM 在英文评测集上的召回率比 bge‑small 高约 5 个百分点**，但没有给出具体的数值。因此，资料中没有提供两者在中文和英文评测集上的具体召回率。 [04-embedding-rerank.md:04-embedding-rerank.md#5]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.9547903346198553,
+          "n_claims": 4,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-15",
+          "category": "fact",
+          "answer": "- 块大小 **200 字符** 时，关键信息召回率为 **61 %**【05-chunking-advanced.md:05-chunking-advanced.md#1】  \n- 块大小 **500 字符** 时，召回率升至 **81 %**【05-chunking-advanced.md:05-chunking-advanced.md#1】  \n- 块大小 **1200 字符** 时，召回率下降到 **69 %**【05-chunking-advanced.md:05-chunking-advanced.md#1】\n\n**峰值** 出现在 **500 字符** 附近，召回率最高为 **81 %**【05-chunking-advanced.md:05-chunking-advanced.md#1】.",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8033389143054886,
+          "n_claims": 4,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-16",
+          "category": "fact",
+          "answer": "- 重叠 0 字符时，召回率为 **76 %**【05-chunking-advanced.md:3】  \n- 重叠 50 字符时，召回率升至 **80 %**【05-chunking-advanced.md:3】  \n- 重叠 100 字符时，召回率为 **81 %**【05-chunking-advanced.md:3】  \n- 重叠 200 字符时，召回率仍保持 **81 %**，基本不再提升【05-chunking-advanced.md:3】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8703389052114016,
+          "n_claims": 4,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-17",
+          "category": "fact",
+          "answer": "语义切分使用的相似度阈值为 **0.75**，当相邻句子相似度低于该值时进行切分【05-chunking-advanced.md:05-chunking-advanced.md#4】。  \n在该阈值下，语义切分得到的块内部主题一致率约为 **87%**【05-chunking-advanced.md:05-chunking-advanced.md#4】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.9269415116526898,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-18",
+          "category": "fact",
+          "answer": "表格在进行文本化处理后，召回率从 **54 %** 提升到 **71 %**【05-chunking-advanced.md:05-chunking-advanced.md#7】.",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.9191299675659531,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-19",
+          "category": "fact",
+          "answer": "单次问答的中位延迟 900 ms 各环节耗时如下：\n\n| 环节 | 耗时（ms） |\n|------|------------|\n| 问题编码 | 15 ms |\n| 关键词检索 | 20 ms |\n| 向量检索 | 60 ms |\n| 融合计算 | 5 ms |\n| 重排 | 180 ms |\n| 生成 | 550 ms |\n| 其他开销 | 70 ms |\n| **合计** | **900 ms** |\n\n（来源：[06-deployment-cost.md:06-deployment-cost.md#3]）",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7903055491578503,
+          "n_claims": 9,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-20",
+          "category": "fact",
+          "answer": "- 单实例吞吐量约为 **每秒 8 次查询**【06-deployment-cost.md:5】  \n- 安全并发上限为 **每实例 14 次并发**（即每实例约 14 次查询的并发），超过该值需扩容【06-deployment-cost.md:5】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7708862770289332,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-05",
+          "category": "cross_doc",
+          "answer": "- 当块大小从 **500 字符** 降到 **300 字符** 时，**粗排召回率** 从 **81 %** 下降到 **72 %**【05-chunking-advanced.md:05-chunking-advanced.md#10】。  \n- 同时，**最终答案忠实度** 也随之下降，从 **84 %** 降到 **81 %**【05-chunking-advanced.md:05-chunking-advanced.md#10】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.9095515351203486,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-06",
+          "category": "cross_doc",
+          "answer": "bge 系列模型的上下文长度为 **512 个词元**，约等于 **800‑1000 个汉字**。因此在切分块时必须保证块的字符数不超过它能够完整编码的范围，否则会出现截断，导致后半段信息缺失。  \n\n- **块长上限**：若块长超过约 **800 字符**（对应 512 词元），bge 仍能基本覆盖全部内容；但若使用上下文更短的模型（如 MiniLM 的 256 词元），同样的块会被截断，召回率明显下降。  \n- **推荐块长区间**：实际使用中把块大小控制在 **300‑800 字符**，这样既能兼容 MiniLM（300‑500 字符仍可完整编码），又能让 bge 在接近上限时仍保持完整向量表示。  \n\n因此，bge 的上下文长度约束了切分块大小必须 **不超过约 800 字符**，否则会出现信息截断，影响检索召回率和答案完整性【04-embedding-rerank.md:04-embedding-rerank.md#2】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7135337021108774,
+          "n_claims": 5,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-07",
+          "category": "cross_doc",
+          "answer": "语义切分提升了检索到的关键信息量，从而直接提升 **Context recall（上下文召回率）** 这一 RAGAS 指标。实测中，语义切分的召回率比固定 500 字符切分高 **2 个百分点**【05-chunking-advanced.md:05-chunking-advanced.md#4】。因此，Context recall 是受益最直接的指标，受益幅度约为 **+2 %**。",
+          "faithfulness": 0.6666666666666666,
+          "answer_relevancy": 0.6912144035849442,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-08",
+          "category": "cross_doc",
+          "answer": "**区别**  \n- **有据率**：衡量答案中的句子是否标注了引用编号，即答案里有多少内容被明确标记为来源。它关注的是“有没有引用”。  \n- **忠实度**：衡量答案本身是否被检索到的上下文真实支撑，即答案内容与引用的文档块是否匹配。它关注的是“引用的内容是否正确”。  \n\n**目标**  \n- 有据率目标 ≥ 90 % [07-hallucination-refusal.md:07-hallucination-refusal.md#5]  \n- 忠实度目标 ≥ 85 % [07-hallucination-refusal.md:07-hallucination-refusal.md#5]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.918259398370171,
+          "n_claims": 4,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-09",
+          "category": "cross_doc",
+          "answer": "- **延迟变化**  \n  - 候选 20 个时重排耗时约 **180 ms**。  \n  - 候选 50 个时重排耗时约 **450 ms**。  \n  - 从 20 增加到 50，**延迟增加约 270 ms**（450 ms‑180 ms）【04-embedding-rerank.md:04-embedding-rerank.md#9】。\n\n- **召回率变化**  \n  - 20 个候选的召回率 **84 %**。  \n  - 50 个候选的召回率 **87 %**。  \n  - 从 20 增加到 50，**召回率仅提升约 3 个百分点**【04-embedding-rerank.md:04-embedding-rerank.md#9】。\n\n- **对总延迟的意义**  \n  - 重排本身在整体问答流程中占约 **20 %** 的总延迟（约 180 ms / 900 ms）【06-deployment-cost.md:06-deployment-cost.md#3】。  \n  - 当候选数从 20 增到 50 时，重排耗时从 180 ms 上升到 450 ms，使重排在总延迟中的占比提升到约 **50 %**（450 ms / 900 ms），显著拉高整体响应时间。  \n  - 由于召回率提升有限（仅 3 %），这种额外的 **270 ms** 延迟对用户体验的负面影响大于收益，性价比下降。  \n\n**结论**：把候选数从 20 增到 50，会导致重排延迟增加约 270 ms，召回率仅提升 3 个百分点，导致总延迟显著上升，整体系统响应变慢，性价比降低。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7333121111392602,
+          "n_claims": 10,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-10",
+          "category": "cross_doc",
+          "answer": "幻觉的三个来源占比分别为：\n\n- 检索不到：45% [07-hallucination-refusal.md:07-hallucination-refusal.md#0]  \n- 检索到了但没用对：35% [07-hallucination-refusal.md:07-hallucination-refusal.md#0]  \n- 上下文本身有噪声：20% [07-hallucination-refusal.md:07-hallucination-refusal.md#0]\n\n对应的治理方式为：\n\n- **检索不到** → 采用**拒答**策略，明确在没有相关检索结果时不编造答案。  \n- **检索到了但没用对** → 通过**引用校验**和**提示词约束**，确保模型只依据提供的上下文作答，并标注引用。  \n- **上下文本身有噪声** → 使用**重排**和**截断**技术，过滤弱相关内容，降低噪声对答案的影响。   [07-hallucination-refusal.md:07-hallucination-refusal.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.6435579122521592,
+          "n_claims": 6,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-11",
+          "category": "cross_doc",
+          "answer": "- 融合评测集共 300 条问题，其中  \n  * **事实类** 105 条  \n  * **概念类** 120 条  \n  * **混合类** 75 条【03-hybrid-retrieval.md:13】\n\n- 融合召回率目标分别为  \n  * **事实类** ≥ 88%  \n  * **概念类** ≥ 82%  \n  * **混合类** ≥ 80%【03-hybrid-retrieval.md:13】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8291796796473374,
+          "n_claims": 8,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-12",
+          "category": "cross_doc",
+          "answer": "- 当块大小从 **500 字符** 降到 **300 字符** 时  \n  - **块数** 增加约 **60 %**【05-chunking-advanced.md:05-chunking-advanced.md#10】  \n  - **索引体积** 也随之增加约 **60 %**【05-chunking-advanced.md:05-chunking-advanced.md#10】  \n  - **单次向量检索时间** 从 **60 ms** 上升到 **85 ms**【05-chunking-advanced.md:05-chunking-advanced.md#10】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.9166086532587818,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-13",
+          "category": "cross_doc",
+          "answer": "模型服务超时后，答案忠实度从 **85 %** 降到 **79 %**，超时判定阈值为 **3 秒**，超过 3 秒即判定为超时并走降级路径【06-deployment-cost.md:06-deployment-cost.md#9】.",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8117570844130831,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-14",
+          "category": "cross_doc",
+          "answer": "重排后上下文精确率从 81 %提升到 84 %，提升了 3 个百分点【04-embedding-rerank.md:04-embedding-rerank.md#10】。",
+          "faithfulness": 0.0,
+          "answer_relevancy": 0.8747494842698792,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-15",
+          "category": "cross_doc",
+          "answer": "融合后分数低于最高分 30% 的块会被直接丢弃，原因有两点：\n\n1. **防止弱相关块被硬凑进重排**  \n   当问题本身非常冷门、所有块都几乎不相关时，如果不设门槛，系统会把分数很低的块也交给后续的重排模型，导致模型在大量无关信息中生成不可靠答案。设定“融合分数低于最高分 30%”的门槛可以过滤掉这些弱相关块，避免模型被噪声干扰【03-hybrid-retrieval.md:03-hybrid-retrieval.md#12】。\n\n2. **经验性实验支持的折中取值**  \n   实验表明，门槛设为 20% 时仍有约 12% 的弱相关块进入重排，设为 30% 时比例降至约 5%，而设为 50% 虽进一步降低噪声（约 1%），但会误删约 3% 的真正相关块。30% 在降低噪声和保留相关块之间取得了最佳平衡，因而被选为默认阈值【03-hybrid-retrieval.md:03-hybrid-retrieval.md#12】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7884187670427977,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-16",
+          "category": "cross_doc",
+          "answer": "滑动窗口切分会在相邻块之间产生大量重叠内容，导致这些块的交并比经常超过 0.85 [05-chunking-advanced.md:05-chunking-advanced.md#5]。因此在后续的融合阶段必须配合去重，否则会出现近重复块占用大量上下文、误删信息等问题。具体配合关系如下：\n\n1. **重叠导致近重复**：窗口每次滑动只留下部分新内容，前后块共享大量文本，交并比高于去重阈值。  \n2. **去重阈值需放宽**：因为滑动窗口产生的相邻块相似度高，去重时要把阈值调高（如 0.85）才能区分真正的重复与必要的重叠，否则会误删有价值的内容[05-chunking-advanced.md:05-chunking-advanced.md#5]。  \n3. **去重是融合的必备步骤**：在融合多路召回结果时，先做编号去重，再用文本相似度（交并比 > 0.85）去除滑动窗口产生的近重复块，保证上下文空间不被冗余占用[03-hybrid-retrieval.md:03-hybrid-retrieval.md#11]。  \n4. **影响召回率与成本**：滑动窗口提升召回率的同时增加块数约 20%，也提升了去重压力；合理的去重阈值可以在保持高召回率的前提下降低重复内容比例[05-chunking-advanced.md:05-chunking-advanced.md#5]。  \n\n因此，滑动窗口切分必须与近重复去重紧密配合，使用适当的相似度阈值（≈0.85）来过滤掉因窗口重叠产生的重复块，才能在融合阶段获得高质量、低冗余的检索结果。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8144948651340281,
+          "n_claims": 6,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-17",
+          "category": "cross_doc",
+          "answer": "- 在测试环境需要先跑 **三百条评测问题**【06-deployment-cost.md:12】。  \n- 四项指标（召回率、精确率、忠实度、延迟）**任何一项**如果恶化 **超过两个百分点**，即视为不通过【06-deployment-cost.md:12】【04-embedding-rerank.md:14】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.6793066761928901,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-18",
+          "category": "cross_doc",
+          "answer": "线上拒答率的目标区间为 **8 % ~ 15 %**。  \n- **低于 8 %**：说明拒答门槛可能太松，应该拒答的内容没有被拒答。  \n- **高于 15 %**：说明拒答门槛可能太紧，导致误拒的情况增多。  \n\n【07-hallucination-refusal.md:07-hallucination-refusal.md#10】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8771906068526598,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-19",
+          "category": "cross_doc",
+          "answer": "块长 800 字符时，bge‑small 更适合的原因主要有两点：\n\n1. **上下文长度更长，避免截断**  \n   - MiniLM 的上下文长度只有 256 词元，约 400‑500 汉字；bge 系列是 512 词元，约 800‑1000 汉字。块长 800 字符（≈800‑1000 汉字）时，MiniLM 会在编码时把后半段截掉，导致信息缺失；而 bge‑small 能基本完整覆盖整个块，信息保留更完整【04-embedding-rerank.md:04-embedding-rerank.md#2】。\n\n2. **实测召回率更高，受截断影响小**  \n   - 在块长 800 字符的实验中，MiniLM 的召回率下降到约 65%，而 bge‑small 能保持在约 75%，差距主要来源于 MiniLM 的截断导致的信息缺失【04-embedding-rerank.md:04-embedding-rerank.md#2】。\n\n因此，当块长接近 800 字符时，选择上下文长度更大的 bge‑small 能避免截断导致的信息损失，并在实际召回率上表现更好。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8168436675646515,
+          "n_claims": 4,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-20",
+          "category": "cross_doc",
+          "answer": "混合检索出问题时的排查分三层：\n\n1. **召回层** – 检查关键块是否在两条检索路线的前 20 名里。  \n2. **融合层** – 检查关键块在融合排序后的前 30 名里，判断 k 值、权重或归一化是否有问题。  \n3. **去重层** – 检查关键块是否被近重复去重误删，需要调高交并比阈值或加白名单。  \n\n在样例库的故障统计中，各层占比为：\n\n- 召回层问题 **55%**  \n- 融合层问题 **25%**  \n- 去重层问题 **10%**  \n\n其余 **10%** 为评测标注本身错误。  \n\n【03-hybrid-retrieval.md:03-hybrid-retrieval.md#14】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8075558062766021,
+          "n_claims": 8,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-05",
+          "category": "multi_turn",
+          "answer": "当每条检索路线各取 10 个候选时，融合后的召回率为 **79 %**【03-hybrid-retrieval.md:03-hybrid-retrieval.md#10】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8212996828084943,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-06",
+          "category": "multi_turn",
+          "answer": "维度最高的模型是 **bge‑large‑zh‑v1.5**（1024 维），在一百万个块的样例库中存储大约需要 **4 GB** 左右的索引体积【04-embedding-rerank.md:04-embedding-rerank.md#1】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7387877811292552,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-07",
+          "category": "multi_turn",
+          "answer": "批量打分时把 50 个候选拼成一批输入模型（批量大小 8），耗时可从约 450 毫秒降到约 320 毫秒，节省约 130 毫秒的延迟【04-embedding-rerank.md:04-embedding-rerank.md#9】.",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7227150414578363,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-08",
+          "category": "multi_turn",
+          "answer": "800 字符的块的召回率为 **78%**【05-chunking-advanced.md:05-chunking-advanced.md#1】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.9413862067706343,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-09",
+          "category": "multi_turn",
+          "answer": "重叠两百字符时，块数会比无重叠的情况多约百分之三十五 [05-chunking-advanced.md:05-chunking-advanced.md#3]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8222691158541818,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-10",
+          "category": "multi_turn",
+          "answer": "生成环节占总延迟的 **61%**【06-deployment-cost.md:06-deployment-cost.md#3】.",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8479671251067153,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-11",
+          "category": "multi_turn",
+          "answer": "概念类的融合召回率目标是 **百分之八十二以上**【03-hybrid-retrieval.md:03-hybrid-retrieval.md#13】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.6430538553425745,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-12",
+          "category": "multi_turn",
+          "answer": "资料中没有直接给出“混合后比单独使用向量高多少个百分点”的数值，只提到在不同权重配置下相对于均分权重的提升情况，而未与仅使用向量的基线进行比较。因此，资料中没有相关内容。",
+          "faithfulness": 0.0,
+          "answer_relevancy": 0.7149998164535631,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-13",
+          "category": "multi_turn",
+          "answer": "阈值取 0.8 时，平均块长约为 **390 字符**【05-chunking-advanced.md:05-chunking-advanced.md#4】.",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.828218225027798,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-14",
+          "category": "multi_turn",
+          "answer": "四个实例组成的服务组的吞吐量约为 **每秒 28 次查询**，由于负载均衡和共享向量库的约 12% 损耗，实际并非简单的四倍 32 次查询【06-deployment-cost.md:5】.",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5799108857937102,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-15",
+          "category": "multi_turn",
+          "answer": "向量库服务宕机时，系统会降级为仅使用关键词检索，召回率从 **84%** 降至 **68%**【06-deployment-cost.md:06-deployment-cost.md#9】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7378334586299071,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-16",
+          "category": "multi_turn",
+          "answer": "在块长度为 **500 字符** 时的实验结果如下：\n\n- **MiniLM** 的召回率约为 **70 %**  \n- **bge‑small** 的召回率约为 **76 %**  \n\n这说明在 500 字符的块上，bge‑small 的检索效果略好于 MiniLM，但两者的差距并不大，均能保持较好的召回率。 [04-embedding-rerank.md:04-embedding-rerank.md#2]",
+          "faithfulness": 0.75,
+          "answer_relevancy": 0.6537632990055915,
+          "n_claims": 4,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-17",
+          "category": "multi_turn",
+          "answer": "完全支撑的目标占比为百分之八十以上【07-hallucination-refusal.md:07-hallucination-refusal.md#4】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.9420833315567886,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-18",
+          "category": "multi_turn",
+          "answer": "追问的成功回答率约为百分之四十二【07-hallucination-refusal.md:07-hallucination-refusal.md#8】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.9363738301147023,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-19",
+          "category": "multi_turn",
+          "answer": "把交并比阈值设为 0.7 会导致 **误删** 那些内容相近但信息不同的块，召回率会下降约 **2 个百分点**【03-hybrid-retrieval.md:03-hybrid-retrieval.md#11】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7732311789473272,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-20",
+          "category": "multi_turn",
+          "answer": "在英文评测集上，MiniLM 的得分为 73%，高于 BGE 小型版的 68%【04-embedding-rerank.md:04-embedding-rerank.md#3】。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.6539395358352312,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "format-05",
+          "category": "format_citation",
+          "answer": "资料中只给出了 RRF 融合的整体召回率（百分之八十四），并未提供不同 k 值（如 k=10、k=60、k=100）对应的融合召回率数据。因此，无法列出所需的表格。  \n\n**结论：** 资料中没有相关内容。",
+          "faithfulness": 0.3333333333333333,
+          "answer_relevancy": 0.831719488444571,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "format-06",
+          "category": "format_citation",
+          "answer": "RRF 融合奖励的是在向量检索路线和关键词检索路线**都排在前列**的块，而不是仅在单一路径上排名第一的块【03-hybrid-retrieval.md:03-hybrid-retrieval.md#5】.",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.6648556203739059,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "format-07",
+          "category": "format_citation",
+          "answer": "**MiniLM 与 bge‑small 的区别**\n\n| 维度 | MiniLM | bge‑small |\n|------|--------|-----------|\n| 向量维度 | 384 维 | 512 维【04-embedding-rerank.md:04-embedding-rerank.md#5】 |\n| 上下文长度（最大 token） | 256 个词元 | 512 个词元【04-embedding-rerank.md:04-embedding-rerank.md#5】 |\n| 中文能力 | 主要面向英文优化，中文评测比 bge‑small 低约 5%（即 bge‑small 在中文上高 5%）【04-embedding-rerank.md:04-embedding-rerank.md#5】 |\n| 编码速度（在同一台四核机器上） | 编码 1 000 块约 9 秒 | 编码 1 000 块约 14 秒【04-embedding-rerank.md:04-embedding-rerank.md#5】 |\n\n*以上信息均来源于文档 **04‑embedding‑rerank.md** 中的对比表述。*",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7252533240947976,
+          "n_claims": 4,
+          "n_questions": 3
+        },
+        {
+          "id": "format-08",
+          "category": "format_citation",
+          "answer": "- **候选 10 个**  \n  - 重排耗时约 **90 毫秒**  \n  - 重排后召回率约 **78 %**  \n  - 【04-embedding-rerank.md:04-embedding-rerank.md#9】\n\n- **候选 20 个**  \n  - 重排耗时约 **180 毫秒**  \n  - 重排后召回率约 **84 %**  \n  - 【04-embedding-rerank.md:04-embedding-rerank.md#9】、【06-deployment-cost.md:06-deployment-cost.md#4】\n\n- **候选 50 个**  \n  - 重排耗时约 **450 毫秒**  \n  - 重排后召回率约 **87 %**  \n  - 【04-embedding-rerank.md:04-embedding-rerank.md#9】、【06-deployment-cost.md:06-deployment-cost.md#4】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7628189307766622,
+          "n_claims": 6,
+          "n_questions": 3
+        },
+        {
+          "id": "format-09",
+          "category": "format_citation",
+          "answer": "| 块大小（字符） | 粗排召回率 | 备注 | 出处 |\n|---------------|-----------|------|------|\n| 300 | 72 % | 粗排召回率在块大小为 300 字符时下降至 72 % | [05-chunking-advanced.md:10] |\n| 500 | 81 % | 粗排召回率在块大小为 500 字符时最高，为 81 % | [05-chunking-advanced.md:10] |\n| 800 | 78 % | 粗排召回率在块大小为 800 字符时为 78 % | [05-chunking-advanced.md:10] |\n| 200 | — | 资料中未提供 200 字符块的召回率 | 资料中没有相关内容 |\n| 1200 | — | 资料中未提供 1200 字符块的召回率 | 资料中没有相关内容 |\n\n**说明**：仅有 300、500、800 字符块的粗排召回率数据，其他块大小在提供的资料中未出现，故无法给出对应的召回率。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8036147894431532,
+          "n_claims": 6,
+          "n_questions": 3
+        },
+        {
+          "id": "format-10",
+          "category": "format_citation",
+          "answer": "**表格的三档处理方法**  \n\n1. **行数 < 10 且总字符 < 800**  \n   - 将整张表作为一个块保存。  \n   - 在块的开头重复写入表头信息，使检索时能够看到列名。  \n   - 参考：*表格切不好…样例系统的表格处理分三档*【05-chunking-advanced.md:05-chunking-advanced.md#7】\n\n2. **行数 10 ~ 30（总字符仍在可接受范围）**  \n   - 按主题对表格进行分组切分，每组 5‑8 行。  \n   - 每个分组块都带上完整的表头，以保证数值、单位、行名在同一块内。  \n   - 参考：同上【05-chunking-advanced.md:05-chunking-advanced.md#7】\n\n3. **行数 > 30（大表）**  \n   - 首先抽取表格的摘要，生成一个块。  \n   - 然后再按行分组切分，每组块都标注表名和行号。  \n   - 同时对每行进行文本化处理（如“某项指标在某年为某值”），并保留单位和量纲。  \n   - 参考：同上【05-chunking-advanced.md:05-chunking-advanced.md#7】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5956874254837111,
+          "n_claims": 10,
+          "n_questions": 3
+        },
+        {
+          "id": "format-11",
+          "category": "format_citation",
+          "answer": "1. 生成（Generation）—— 550 毫秒【06-deployment-cost.md:06-deployment-cost.md#3】  \n2. 重排（Re‑ranking）—— 180 毫秒【06-deployment-cost.md:06-deployment-cost.md#3】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.46943520763827545,
+          "n_claims": 2,
+          "n_questions": 3
+        },
+        {
+          "id": "format-12",
+          "category": "format_citation",
+          "answer": "- 第一级：问题缓存，针对完全相同的查询直接返回上次答案，命中率约 **18%**【06-deployment-cost.md:06-deployment-cost.md#7】  \n- 第二级：检索缓存，针对向量相近（相似度 > 0.95）的查询复用上次检索结果，命中率约 **17%**【06-deployment-cost.md:06-deployment-cost.md#7】  \n- 两级合计命中率约 **35%**【06-deployment-cost.md:06-deployment-cost.md#7】",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7313286179569362,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "format-13",
+          "category": "format_citation",
+          "answer": "| 阈值 | 拒答准确率 | 误拒率 | 出处 |\n|------|------------|--------|------|\n| 0.2  | 68 % | 2 % | 【07-hallucination-refusal.md:07-hallucination-refusal.md#1】 |\n| 0.32 | 90 % | 6 % | 【07-hallucination-refusal.md:07-hallucination-refusal.md#1】 |\n| 0.5  | 96 % | 18 % | 【07-hallucination-refusal.md:07-hallucination-refusal.md#1】 |",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.6788108708612629,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "format-14",
+          "category": "format_citation",
+          "answer": "- 检索不到：模型在知识库中找不到相关内容，却凭记忆自行编造答案——占比约 45% [07-hallucination-refusal.md:07-hallucination-refusal.md#0]  \n- 检索到了但没用对：检索到的关键块被模型忽略或错误拼接——占比约 35% [07-hallucination-refusal.md:07-hallucination-refusal.md#0]  \n- 上下文本身有噪声：检索结果中混入弱相关内容，模型误将其当作事实依据——占比约 20% [07-hallucination-refusal.md:07-hallucination-refusal.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.4932014092455592,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "format-15",
+          "category": "format_citation",
+          "answer": "1. 该拒答却回答了 —— 约占 40% [07-hallucination-refusal.md:12]  \n2. 该回答却拒答了 —— 约占 25% [07-hallucination-refusal.md:12]  \n3. 引用错位（答案正确但引用错误） —— 约占 15% [07-hallucination-refusal.md:12]  \n4. 部分幻觉（大部分正确，混入少量编造细节） —— 约占 12% [07-hallucination-refusal.md:12]  \n5. 过度拒答的变体（回答中加入大量免责措辞，实质内容少） —— 约占 8% [07-hallucination-refusal.md:12]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7048413221203605,
+          "n_claims": 5,
+          "n_questions": 3
+        },
+        {
+          "id": "format-16",
+          "category": "format_citation",
+          "answer": "四个实例组成的服务组吞吐量约为每秒二十八次查询，而不是单实例吞吐量的四倍（每秒八次）之三十二次，原因是负载均衡和共享向量库导致约 12% 的损耗【06-deployment-cost.md:5】.",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.8176416430973624,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "format-17",
+          "category": "format_citation",
+          "answer": "**语义切分的优点**  \n\n1. **块边界更自然**：切分点通常落在话题切换处，块内主题集中，避免了固定长度切分把句子或论点截断的情况。  \n2. **块内主题一致率更高**：实测块内主题一致率约 **87%**，显著高于固定长度切分的 **71%**。  \n3. **检索效果提升**：召回率约 **83%**，比固定 500 字符切分高 2 个百分点；精确率约 **78%**，比固定切分高 3 个百分点。  \n4. **适用场景明确**：对论述性强、话题转换明显的文档效果好，能够更好地捕捉语义单元。  \n\n**语义切分的代价**  \n\n1. **计算量大**：需要对每篇文档逐句进行向量编码，导致入库时间增加约 **40%**。  \n2. **阈值调参成本**：相似度阈值需要调校，不同阈值会导致块大小偏大或偏小（如阈值 0.7 → 平均块长 680 字符，0.8 → 390 字符，0.75 → 520 字符），需要额外实验寻找最佳值。  \n3. **不适用于结构化或表格多的文档**：此类文档更适合结构切分，语义切分效果不佳。  \n\n**出处**：以上内容均摘自资料 **[05-chunking-advanced.md:05-chunking-advanced.md#4]**。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7365410333942815,
+          "n_claims": 7,
+          "n_questions": 3
+        },
+        {
+          "id": "format-18",
+          "category": "format_citation",
+          "answer": "资料中没有提供四种 embedding 模型的维度、编码速度和体积的具体数值，无法列出对应的表格。",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.9286023007617573,
+          "n_claims": 1,
+          "n_questions": 3
+        },
+        {
+          "id": "format-19",
+          "category": "format_citation",
+          "answer": "1. 召回层 故障占比 55% [03-hybrid-retrieval.md:03-hybrid-retrieval.md#14]  \n2. 融合层 故障占比 25% [03-hybrid-retrieval.md:03-hybrid-retrieval.md#14]  \n3. 去重层 故障占比 10% [03-hybrid-retrieval.md:03-hybrid-retrieval.md#14]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7022725886808492,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "format-20",
+          "category": "format_citation",
+          "answer": "- 知识库里完全没有相关内容的 8 条 [07-hallucination-refusal.md:07-hallucination-refusal.md#6]  \n- 问题涉及知识库范围之外的 5 条 [07-hallucination-refusal.md:07-hallucination-refusal.md#6]  \n- 问题本身表述不清、无法确定意图的 4 条 [07-hallucination-refusal.md:07-hallucination-refusal.md#6]  \n- 问题要求预测未来或给出主观判断的 3 条 [07-hallucination-refusal.md:07-hallucination-refusal.md#6]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.7024182688239234,
+          "n_claims": 4,
+          "n_questions": 3
+        }
+      ]
+    }
+  }
+}

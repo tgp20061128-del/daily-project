@@ -1,0 +1,488 @@
+{
+  "method": "RAGAS answer-side metrics at top_k=3: faithfulness (supported claims / total claims) and answer relevancy (mean cosine similarity between the original question and the questions the judge generates from the answer). Answers are generated per item from the retrieved passages.",
+  "qa_file": "/home/hatch/workspace/goals/daily-study-plan-and-paper-push/files/rag-project-1/eval/qa_100.jsonl",
+  "corpus": {
+    "docs": 7,
+    "chunks": 76,
+    "chunks_per_doc": {
+      "01-rag-intro.md": 2,
+      "02-rag-evaluation.md": 2,
+      "03-hybrid-retrieval.md": 15,
+      "04-embedding-rerank.md": 16,
+      "05-chunking-advanced.md": 14,
+      "06-deployment-cost.md": 13,
+      "07-hallucination-refusal.md": 14
+    }
+  },
+  "top_k": 3,
+  "embedding": "bge-small-zh-v1.5",
+  "judge": "fake",
+  "judge_label": "fake (deterministic stand-in, no key, no network)",
+  "sample": {
+    "total": 100,
+    "scored_per_run": 80,
+    "refusal_excluded_per_run": 20
+  },
+  "definitions": {
+    "faithfulness": "RAGAS: supported claims / total claims in the generated answer, judged against the retrieved passages. None when the answer has no claims.",
+    "answer_relevancy": "RAGAS: mean cosine similarity between the original question and the questions the judge generates from the answer (bge-small-zh-v1.5 embeddings unless --embedding says otherwise). None when the judge generates no questions.",
+    "missed": "Non-refusal items whose retrieval returned nothing, so no answer exists to score.",
+    "errors": "Items excluded because an LLM call failed (generation or judging); recorded in details, never scored 0.",
+    "refusal_handling": "The 20 no_answer items are excluded from both denominators (refusing is a gate decision); refusal_correct/refusal_total are counted separately per mode.",
+    "fake_judge_warning": "With --judge fake, answers echo the passages and verdicts are lexical overlap, so faithfulness is expected near 1.0. That only proves the wiring; real numbers need --judge llm with a configured key."
+  },
+  "modes": {
+    "bm25": {
+      "judge": "fake",
+      "rewrite": false,
+      "n_scored": 21,
+      "missed": 0,
+      "errors": 0,
+      "refusal_correct": 4,
+      "refusal_total": 4,
+      "stopped_early": false,
+      "stop_reason": null,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.4933,
+      "per_category": {
+        "cross_doc": {
+          "n": 4,
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.4434
+        },
+        "fact": {
+          "n": 9,
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5051
+        },
+        "format_citation": {
+          "n": 4,
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5078
+        },
+        "multi_turn": {
+          "n": 4,
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5019
+        }
+      },
+      "details": [
+        {
+          "id": "fact-01",
+          "category": "fact",
+          "answer": "没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0] 检索增强生成（Retrieval-Augmented Generation，RAG）是一种让大语言模型在回答问题之前，先从外部知识库中检索相关文档片段，再把这些片段作为上下文交给模型生成答案的技术。 [01-rag-intro.md:01-rag-intro.md#0] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5956074299702636,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-02",
+          "category": "fact",
+          "answer": "检索增强生成（Retrieval-Augmented Generation，RAG）是一种让大语言模型在回答问题之前，先从外部知识库中检索相关文档片段，再把这些片段作为上下文交给模型生成答案的技术。 [01-rag-intro.md:01-rag-intro.md#0] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [05-chunking-advanced.md:05-chunking-advanced.md#0] 没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.47798924680160715,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-03",
+          "category": "fact",
+          "answer": "本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#0] 单一检索方式各有短板。 [01-rag-intro.md:01-rag-intro.md#1] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [05-chunking-advanced.md:05-chunking-advanced.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5330951744556384,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-04",
+          "category": "fact",
+          "answer": "本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [04-embedding-rerank.md:04-embedding-rerank.md#0] 没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0] 单一检索方式各有短板。 [01-rag-intro.md:01-rag-intro.md#1]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.43785706710333844,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-01",
+          "category": "cross_doc",
+          "answer": "检索增强生成（Retrieval-Augmented Generation，RAG）是一种让大语言模型在回答问题之前，先从外部知识库中检索相关文档片段，再把这些片段作为上下文交给模型生成答案的技术。 [01-rag-intro.md:01-rag-intro.md#0] 没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0] 落地时按清单逐项确认。 [04-embedding-rerank.md:04-embedding-rerank.md#14]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5029928635812374,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-02",
+          "category": "cross_doc",
+          "answer": "没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0] 块大小是最先要定的参数。 [05-chunking-advanced.md:05-chunking-advanced.md#1] 单一检索方式各有短板。 [01-rag-intro.md:01-rag-intro.md#1]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.417128197710441,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-03",
+          "category": "cross_doc",
+          "answer": "没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [07-hallucination-refusal.md:07-hallucination-refusal.md#0] Embedding 模型的上下文长度指它一次能处理的文本长度，超过的部分会被截断，截断掉的信息不会进入向量。 [04-embedding-rerank.md:04-embedding-rerank.md#2]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.3593853367959905,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-04",
+          "category": "cross_doc",
+          "answer": "每次优化都要做基线对比：先记录当前系统的分数，再只改一个变量（比如只换切分大小，或只加 reranker），重新跑分。 [02-rag-evaluation.md:02-rag-evaluation.md#1] 切分参数不能只看切分本身，还要看它和检索、重排的联动。 [05-chunking-advanced.md:05-chunking-advanced.md#10] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [04-embedding-rerank.md:04-embedding-rerank.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.4942233037942601,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-01",
+          "category": "multi_turn",
+          "answer": "置信度法不只看检索分数，还看生成环节的信心。 [07-hallucination-refusal.md:07-hallucination-refusal.md#2] 向量检索的分数来自向量之间的相似度，常用余弦相似度，取值在负一到一之间，实际问答场景里相关块的分数多在零点五到零点九之间，不相关块多在零点一到零点四之间。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#4] 容器化部署里，样例系统分成四个服务。 [06-deployment-cost.md:06-deployment-cost.md#1]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5060581139204623,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-02",
+          "category": "multi_turn",
+          "answer": "重叠指相邻两个块之间重复保留的字符数，取值范围是五十到一百字符。 [05-chunking-advanced.md:05-chunking-advanced.md#3] 拒答不是服务的终点，而是引导用户换一种方式提问的起点。 [07-hallucination-refusal.md:07-hallucination-refusal.md#8] 检索增强生成（Retrieval-Augmented Generation，RAG）是一种让大语言模型在回答问题之前，先从外部知识库中检索相关文档片段，再把这些片段作为上下文交给模型生成答案的技术。 [01-rag-intro.md:01-rag-intro.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5413471558160202,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-03",
+          "category": "multi_turn",
+          "answer": "没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0] 有据率检查要形成固定流程，不能只靠抽查。 [07-hallucination-refusal.md:07-hallucination-refusal.md#5] 容器化部署里，样例系统分成四个服务。 [06-deployment-cost.md:06-deployment-cost.md#1]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.49447347593623564,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-04",
+          "category": "multi_turn",
+          "answer": "每次优化都要做基线对比：先记录当前系统的分数，再只改一个变量（比如只换切分大小，或只加 reranker），重新跑分。 [02-rag-evaluation.md:02-rag-evaluation.md#1] 拒答好不好，要用专门的评测集来测，不能和普通问答混在一起算总分。 [07-hallucination-refusal.md:07-hallucination-refusal.md#6] 两条路线各有明确的赢面。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#9]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.4658297349891743,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "format-01",
+          "category": "format_citation",
+          "answer": "拒答不是服务的终点，而是引导用户换一种方式提问的起点。 [07-hallucination-refusal.md:07-hallucination-refusal.md#8] 检索增强生成（Retrieval-Augmented Generation，RAG）是一种让大语言模型在回答问题之前，先从外部知识库中检索相关文档片段，再把这些片段作为上下文交给模型生成答案的技术。 [01-rag-intro.md:01-rag-intro.md#0] 没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5598066530580964,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "format-02",
+          "category": "format_citation",
+          "answer": "没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0] 有据率检查要形成固定流程，不能只靠抽查。 [07-hallucination-refusal.md:07-hallucination-refusal.md#5] 容器化部署里，样例系统分成四个服务。 [06-deployment-cost.md:06-deployment-cost.md#1]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.46176586020541976,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "format-03",
+          "category": "format_citation",
+          "answer": "检索增强生成（Retrieval-Augmented Generation，RAG）是一种让大语言模型在回答问题之前，先从外部知识库中检索相关文档片段，再把这些片段作为上下文交给模型生成答案的技术。 [01-rag-intro.md:01-rag-intro.md#0] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [07-hallucination-refusal.md:07-hallucination-refusal.md#0] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.6086785884725906,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "format-04",
+          "category": "format_citation",
+          "answer": "本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [07-hallucination-refusal.md:07-hallucination-refusal.md#0] 单一检索方式各有短板。 [01-rag-intro.md:01-rag-intro.md#1] 理解分工是设计融合的前提。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#2]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.40111653895216004,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-05",
+          "category": "fact",
+          "answer": "倒数排名融合是最常用的融合方法，它的公式非常简洁：对每个文档块，把它在每条路线里的排名取倒数再相加。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#5] 置信度法不只看检索分数，还看生成环节的信心。 [07-hallucination-refusal.md:07-hallucination-refusal.md#2] 重排的候选数直接决定延迟和效果。 [04-embedding-rerank.md:04-embedding-rerank.md#9]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5125608678474787,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-06",
+          "category": "fact",
+          "answer": "融合策略好不好，不能只看一次实验，要用固定的评测集反复验证。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#13] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [04-embedding-rerank.md:04-embedding-rerank.md#0] 没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.42755083390614956,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-07",
+          "category": "fact",
+          "answer": "融合权重决定了两条路线的话语权。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#8] 单一检索方式各有短板。 [01-rag-intro.md:01-rag-intro.md#1] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [06-deployment-cost.md:06-deployment-cost.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.4490300621466174,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-08",
+          "category": "fact",
+          "answer": "融合之前每条路线各取多少个候选，直接影响融合质量和后续成本。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#10] 单一检索方式各有短板。 [01-rag-intro.md:01-rag-intro.md#1] 滑动窗口是处理长文档的常用方法：窗口大小固定，窗口每次向前滑动一个步长，步长小于窗口大小，差值就是重叠。 [05-chunking-advanced.md:05-chunking-advanced.md#5]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5899833564722389,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-09",
+          "category": "fact",
+          "answer": "两条路线召回的块大量重叠，去重是融合的必备步骤。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#11] 滑动窗口是处理长文档的常用方法：窗口大小固定，窗口每次向前滑动一个步长，步长小于窗口大小，差值就是重叠。 [05-chunking-advanced.md:05-chunking-advanced.md#5] 置信度法不只看检索分数，还看生成环节的信心。 [07-hallucination-refusal.md:07-hallucination-refusal.md#2]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5223008118741191,
+          "n_claims": 3,
+          "n_questions": 3
+        }
+      ]
+    },
+    "bm25+rewrite": {
+      "judge": "fake",
+      "rewrite": true,
+      "n_scored": 21,
+      "missed": 0,
+      "errors": 0,
+      "refusal_correct": 4,
+      "refusal_total": 4,
+      "stopped_early": false,
+      "stop_reason": null,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.4897,
+      "per_category": {
+        "cross_doc": {
+          "n": 4,
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.4434
+        },
+        "fact": {
+          "n": 9,
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5051
+        },
+        "format_citation": {
+          "n": 4,
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5078
+        },
+        "multi_turn": {
+          "n": 4,
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.483
+        }
+      },
+      "details": [
+        {
+          "id": "fact-01",
+          "category": "fact",
+          "answer": "没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0] 检索增强生成（Retrieval-Augmented Generation，RAG）是一种让大语言模型在回答问题之前，先从外部知识库中检索相关文档片段，再把这些片段作为上下文交给模型生成答案的技术。 [01-rag-intro.md:01-rag-intro.md#0] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5956074299702636,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-02",
+          "category": "fact",
+          "answer": "检索增强生成（Retrieval-Augmented Generation，RAG）是一种让大语言模型在回答问题之前，先从外部知识库中检索相关文档片段，再把这些片段作为上下文交给模型生成答案的技术。 [01-rag-intro.md:01-rag-intro.md#0] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [05-chunking-advanced.md:05-chunking-advanced.md#0] 没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.47798924680160715,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-03",
+          "category": "fact",
+          "answer": "本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#0] 单一检索方式各有短板。 [01-rag-intro.md:01-rag-intro.md#1] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [05-chunking-advanced.md:05-chunking-advanced.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5330951744556384,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-04",
+          "category": "fact",
+          "answer": "本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [04-embedding-rerank.md:04-embedding-rerank.md#0] 没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0] 单一检索方式各有短板。 [01-rag-intro.md:01-rag-intro.md#1]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.43785706710333844,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-01",
+          "category": "cross_doc",
+          "answer": "检索增强生成（Retrieval-Augmented Generation，RAG）是一种让大语言模型在回答问题之前，先从外部知识库中检索相关文档片段，再把这些片段作为上下文交给模型生成答案的技术。 [01-rag-intro.md:01-rag-intro.md#0] 没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0] 落地时按清单逐项确认。 [04-embedding-rerank.md:04-embedding-rerank.md#14]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5029928635812374,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-02",
+          "category": "cross_doc",
+          "answer": "没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0] 块大小是最先要定的参数。 [05-chunking-advanced.md:05-chunking-advanced.md#1] 单一检索方式各有短板。 [01-rag-intro.md:01-rag-intro.md#1]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.417128197710441,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-03",
+          "category": "cross_doc",
+          "answer": "没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [07-hallucination-refusal.md:07-hallucination-refusal.md#0] Embedding 模型的上下文长度指它一次能处理的文本长度，超过的部分会被截断，截断掉的信息不会进入向量。 [04-embedding-rerank.md:04-embedding-rerank.md#2]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.3593853367959905,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "cross-04",
+          "category": "cross_doc",
+          "answer": "每次优化都要做基线对比：先记录当前系统的分数，再只改一个变量（比如只换切分大小，或只加 reranker），重新跑分。 [02-rag-evaluation.md:02-rag-evaluation.md#1] 切分参数不能只看切分本身，还要看它和检索、重排的联动。 [05-chunking-advanced.md:05-chunking-advanced.md#10] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [04-embedding-rerank.md:04-embedding-rerank.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.4942233037942601,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-01",
+          "category": "multi_turn",
+          "answer": "本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#0] 单一检索方式各有短板。 [01-rag-intro.md:01-rag-intro.md#1] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [04-embedding-rerank.md:04-embedding-rerank.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5458112565068713,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-02",
+          "category": "multi_turn",
+          "answer": "检索增强生成（Retrieval-Augmented Generation，RAG）是一种让大语言模型在回答问题之前，先从外部知识库中检索相关文档片段，再把这些片段作为上下文交给模型生成答案的技术。 [01-rag-intro.md:01-rag-intro.md#0] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [05-chunking-advanced.md:05-chunking-advanced.md#0] 拒答不是服务的终点，而是引导用户换一种方式提问的起点。 [07-hallucination-refusal.md:07-hallucination-refusal.md#8]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.4258973620145626,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-03",
+          "category": "multi_turn",
+          "answer": "没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0] 有据率检查要形成固定流程，不能只靠抽查。 [07-hallucination-refusal.md:07-hallucination-refusal.md#5] 容器化部署里，样例系统分成四个服务。 [06-deployment-cost.md:06-deployment-cost.md#1]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.49447347593623564,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "multi-04",
+          "category": "multi_turn",
+          "answer": "每次优化都要做基线对比：先记录当前系统的分数，再只改一个变量（比如只换切分大小，或只加 reranker），重新跑分。 [02-rag-evaluation.md:02-rag-evaluation.md#1] 拒答好不好，要用专门的评测集来测，不能和普通问答混在一起算总分。 [07-hallucination-refusal.md:07-hallucination-refusal.md#6] 两条路线各有明确的赢面。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#9]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.4658297349891743,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "format-01",
+          "category": "format_citation",
+          "answer": "拒答不是服务的终点，而是引导用户换一种方式提问的起点。 [07-hallucination-refusal.md:07-hallucination-refusal.md#8] 检索增强生成（Retrieval-Augmented Generation，RAG）是一种让大语言模型在回答问题之前，先从外部知识库中检索相关文档片段，再把这些片段作为上下文交给模型生成答案的技术。 [01-rag-intro.md:01-rag-intro.md#0] 没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5598066530580964,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "format-02",
+          "category": "format_citation",
+          "answer": "没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0] 有据率检查要形成固定流程，不能只靠抽查。 [07-hallucination-refusal.md:07-hallucination-refusal.md#5] 容器化部署里，样例系统分成四个服务。 [06-deployment-cost.md:06-deployment-cost.md#1]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.46176586020541976,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "format-03",
+          "category": "format_citation",
+          "answer": "检索增强生成（Retrieval-Augmented Generation，RAG）是一种让大语言模型在回答问题之前，先从外部知识库中检索相关文档片段，再把这些片段作为上下文交给模型生成答案的技术。 [01-rag-intro.md:01-rag-intro.md#0] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [07-hallucination-refusal.md:07-hallucination-refusal.md#0] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.6086785884725906,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "format-04",
+          "category": "format_citation",
+          "answer": "本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [07-hallucination-refusal.md:07-hallucination-refusal.md#0] 单一检索方式各有短板。 [01-rag-intro.md:01-rag-intro.md#1] 理解分工是设计融合的前提。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#2]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.40111653895216004,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-05",
+          "category": "fact",
+          "answer": "倒数排名融合是最常用的融合方法，它的公式非常简洁：对每个文档块，把它在每条路线里的排名取倒数再相加。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#5] 置信度法不只看检索分数，还看生成环节的信心。 [07-hallucination-refusal.md:07-hallucination-refusal.md#2] 重排的候选数直接决定延迟和效果。 [04-embedding-rerank.md:04-embedding-rerank.md#9]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5125608678474787,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-06",
+          "category": "fact",
+          "answer": "融合策略好不好，不能只看一次实验，要用固定的评测集反复验证。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#13] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [04-embedding-rerank.md:04-embedding-rerank.md#0] 没有评测的 RAG 系统无法改进。 [02-rag-evaluation.md:02-rag-evaluation.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.42755083390614956,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-07",
+          "category": "fact",
+          "answer": "融合权重决定了两条路线的话语权。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#8] 单一检索方式各有短板。 [01-rag-intro.md:01-rag-intro.md#1] 本文为自写样例文档，非权威来源，仅用于跑通 RAG 链路。 [06-deployment-cost.md:06-deployment-cost.md#0]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.4490300621466174,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-08",
+          "category": "fact",
+          "answer": "融合之前每条路线各取多少个候选，直接影响融合质量和后续成本。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#10] 单一检索方式各有短板。 [01-rag-intro.md:01-rag-intro.md#1] 滑动窗口是处理长文档的常用方法：窗口大小固定，窗口每次向前滑动一个步长，步长小于窗口大小，差值就是重叠。 [05-chunking-advanced.md:05-chunking-advanced.md#5]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5899833564722389,
+          "n_claims": 3,
+          "n_questions": 3
+        },
+        {
+          "id": "fact-09",
+          "category": "fact",
+          "answer": "两条路线召回的块大量重叠，去重是融合的必备步骤。 [03-hybrid-retrieval.md:03-hybrid-retrieval.md#11] 滑动窗口是处理长文档的常用方法：窗口大小固定，窗口每次向前滑动一个步长，步长小于窗口大小，差值就是重叠。 [05-chunking-advanced.md:05-chunking-advanced.md#5] 置信度法不只看检索分数，还看生成环节的信心。 [07-hallucination-refusal.md:07-hallucination-refusal.md#2]",
+          "faithfulness": 1.0,
+          "answer_relevancy": 0.5223008118741191,
+          "n_claims": 3,
+          "n_questions": 3
+        }
+      ]
+    }
+  }
+}

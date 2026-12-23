@@ -1,0 +1,448 @@
+{
+ "01-rag-intro.md#0": [
+  "Retrieval-Augmented Generation",
+  "RAG",
+  "向量检索",
+  "关键词检索",
+  "BM25",
+  "bge-reranker",
+  "交叉编码器模型",
+  "PDF",
+  "Word",
+  "网页"
+ ],
+ "01-rag-intro.md#1": [
+  "RAGAS",
+  "Faithfulness",
+  "Answer relevancy",
+  "Context precision",
+  "Context recall"
+ ],
+ "02-rag-evaluation.md#0": [
+  "基线对比",
+  "消融实验"
+ ],
+ "02-rag-evaluation.md#1": [],
+ "03-hybrid-retrieval.md#0": [
+  "混合检索",
+  "融合策略"
+ ],
+ "03-hybrid-retrieval.md#1": [
+  "向量检索",
+  "关键词检索",
+  "BM25",
+  "RAG",
+  "向量空间",
+  "知识库",
+  "融合参数",
+  "版本化配置管理"
+ ],
+ "03-hybrid-retrieval.md#2": [
+  "向量检索",
+  "关键词检索"
+ ],
+ "03-hybrid-retrieval.md#3": [
+  "BM25",
+  "中文分词工具"
+ ],
+ "03-hybrid-retrieval.md#4": [
+  "向量检索",
+  "余弦相似度",
+  "近似检索",
+  "精确检索",
+  "embedding模型"
+ ],
+ "03-hybrid-retrieval.md#5": [
+  "RRF"
+ ],
+ "03-hybrid-retrieval.md#6": [
+  "RRF"
+ ],
+ "03-hybrid-retrieval.md#7": [
+  "最小最大归一化",
+  "分数归一化",
+  "RRF"
+ ],
+ "03-hybrid-retrieval.md#8": [
+  "向量",
+  "关键词",
+  "评测集",
+  "网格搜索",
+  "动态权重"
+ ],
+ "03-hybrid-retrieval.md#9": [
+  "BM25",
+  "向量"
+ ],
+ "03-hybrid-retrieval.md#10": [
+  "Top-K",
+  "重排"
+ ],
+ "03-hybrid-retrieval.md#11": [
+  "文本相似度"
+ ],
+ "03-hybrid-retrieval.md#12": [
+  "重排",
+  "截断"
+ ],
+ "03-hybrid-retrieval.md#13": [
+  "RRF",
+  "归一化加权融合",
+  "向量",
+  "关键词",
+  "评测集"
+ ],
+ "03-hybrid-retrieval.md#14": [
+  "混合检索",
+  "切分",
+  "索引",
+  "融合",
+  "去重",
+  "权重网格搜索"
+ ],
+ "04-embedding-rerank.md#0": [
+  "Embedding模型",
+  "RAG",
+  "MiniLM",
+  "bge-small-zh-v1.5",
+  "bge-base-zh-v1.5",
+  "bge-large-zh-v1.5",
+  "向量检索",
+  "重排"
+ ],
+ "04-embedding-rerank.md#1": [
+  "MiniLM",
+  "bge-small-zh-v1.5",
+  "bge-base-zh-v1.5",
+  "bge-large-zh-v1.5",
+  "向量维度"
+ ],
+ "04-embedding-rerank.md#2": [
+  "MiniLM",
+  "bge",
+  "Embedding模型",
+  "上下文长度"
+ ],
+ "04-embedding-rerank.md#3": [
+  "bge小型版",
+  "MiniLM",
+  "双语模型"
+ ],
+ "04-embedding-rerank.md#4": [
+  "MTEB",
+  "bge大型版",
+  "bge中型版",
+  "bge小型版",
+  "MiniLM"
+ ],
+ "04-embedding-rerank.md#5": [],
+ "04-embedding-rerank.md#6": [],
+ "04-embedding-rerank.md#7": [],
+ "04-embedding-rerank.md#8": [],
+ "04-embedding-rerank.md#9": [],
+ "04-embedding-rerank.md#10": [],
+ "04-embedding-rerank.md#11": [
+  "样例系统",
+  "重排"
+ ],
+ "04-embedding-rerank.md#12": [
+  "分词",
+  "编码",
+  "批量打分"
+ ],
+ "04-embedding-rerank.md#13": [
+  "bge-small",
+  "bge-base",
+  "MiniLM",
+  "MTEB",
+  "embedding",
+  "粗排模型",
+  "重排模型"
+ ],
+ "04-embedding-rerank.md#14": [
+  "bge-small",
+  "bge-base",
+  "MiniLM",
+  "MTEB",
+  "embedding",
+  "RAG"
+ ],
+ "04-embedding-rerank.md#15": [],
+ "05-chunking-advanced.md#0": [
+  "RAG",
+  "切分"
+ ],
+ "05-chunking-advanced.md#1": [
+  "块大小"
+ ],
+ "05-chunking-advanced.md#2": [
+  "块大小",
+  "分层切分"
+ ],
+ "05-chunking-advanced.md#3": [
+  "重叠"
+ ],
+ "05-chunking-advanced.md#4": [
+  "语义切分",
+  "向量编码",
+  "相似度阈值"
+ ],
+ "05-chunking-advanced.md#5": [
+  "滑动窗口"
+ ],
+ "05-chunking-advanced.md#6": [
+  "结构切分",
+  "标题元数据"
+ ],
+ "05-chunking-advanced.md#7": [],
+ "05-chunking-advanced.md#8": [],
+ "05-chunking-advanced.md#9": [],
+ "05-chunking-advanced.md#10": [],
+ "05-chunking-advanced.md#11": [],
+ "05-chunking-advanced.md#12": [],
+ "05-chunking-advanced.md#13": [],
+ "06-deployment-cost.md#0": [
+  "RAG",
+  "容器化部署",
+  "单体部署"
+ ],
+ "06-deployment-cost.md#1": [
+  "问答服务",
+  "检索服务",
+  "向量库服务",
+  "模型服务",
+  "Chroma"
+ ],
+ "06-deployment-cost.md#2": [
+  "镜像",
+  "环境变量",
+  "镜像仓库"
+ ],
+ "06-deployment-cost.md#3": [
+  "生成",
+  "重排",
+  "向量检索",
+  "关键词检索"
+ ],
+ "06-deployment-cost.md#4": [
+  "重排",
+  "生成",
+  "流式输出"
+ ],
+ "06-deployment-cost.md#5": [
+  "负载均衡",
+  "向量库"
+ ],
+ "06-deployment-cost.md#6": [
+  "本地模型服务",
+  "缓存"
+ ],
+ "06-deployment-cost.md#7": [
+  "两级缓存",
+  "问题缓存",
+  "检索缓存",
+  "知识库"
+ ],
+ "06-deployment-cost.md#8": [
+  "向量检索",
+  "向量存储"
+ ],
+ "06-deployment-cost.md#9": [
+  "向量库服务",
+  "模型服务",
+  "检索服务",
+  "缓存雪崩",
+  "关键词检索",
+  "索引文件",
+  "灾备"
+ ],
+ "06-deployment-cost.md#10": [
+  "监控看板",
+  "告警"
+ ],
+ "06-deployment-cost.md#11": [],
+ "06-deployment-cost.md#12": [],
+ "07-hallucination-refusal.md#0": [],
+ "07-hallucination-refusal.md#1": [],
+ "07-hallucination-refusal.md#2": [],
+ "07-hallucination-refusal.md#3": [],
+ "07-hallucination-refusal.md#4": [
+  "样例系统",
+  "相似度",
+  "自动化初筛"
+ ],
+ "07-hallucination-refusal.md#5": [
+  "样例系统",
+  "RAGAS"
+ ],
+ "07-hallucination-refusal.md#6": [
+  "样例系统"
+ ],
+ "07-hallucination-refusal.md#7": [
+  "样例系统",
+  "提示词"
+ ],
+ "07-hallucination-refusal.md#8": [
+  "样例系统"
+ ],
+ "07-hallucination-refusal.md#9": [],
+ "07-hallucination-refusal.md#10": [
+  "幻觉控制",
+  "样例系统"
+ ],
+ "07-hallucination-refusal.md#11": [],
+ "07-hallucination-refusal.md#12": [],
+ "07-hallucination-refusal.md#13": [
+  "阈值法",
+  "置信度法",
+  "二次判定",
+  "引用校验",
+  "拒答评测集",
+  "通用评测问题"
+ ],
+ "08-transformer-origin.md#0": [
+  "Transformer",
+  "Google",
+  "Ashish Vaswani"
+ ],
+ "09-bert.md#0": [
+  "BERT",
+  "Google",
+  "Jacob Devlin"
+ ],
+ "10-gpt.md#0": [
+  "GPT",
+  "OpenAI",
+  "Transformer",
+  "GPT-3",
+  "Sam Altman"
+ ],
+ "11-attention.md#0": [
+  "注意力机制",
+  "自注意力",
+  "Transformer",
+  "缩放点积注意力",
+  "Vaswani"
+ ],
+ "12-rag-origin.md#0": [
+  "RAG",
+  "Facebook AI Research",
+  "Patrick Lewis",
+  "BART",
+  "DPR",
+  "Cohere"
+ ],
+ "13-bart.md#0": [
+  "BART",
+  "Facebook AI Research",
+  "BERT",
+  "GPT",
+  "Mike Lewis"
+ ],
+ "14-dpr.md#0": [
+  "DPR",
+  "Facebook AI Research",
+  "Vladimir Karpukhin",
+  "BM25"
+ ],
+ "15-cohere.md#0": [
+  "Cohere",
+  "Aidan Gomez",
+  "Transformer",
+  "Rerank",
+  "RAG"
+ ],
+ "16-llama.md#0": [
+  "LLaMA",
+  "Meta",
+  "Transformer",
+  "Alpaca",
+  "Vicuna",
+  "Yann LeCun"
+ ],
+ "17-alpaca.md#0": [
+  "Alpaca",
+  "斯坦福大学",
+  "LLaMA",
+  "GPT-3.5",
+  "Percy Liang"
+ ],
+ "18-lecun.md#0": [
+  "Yann LeCun",
+  "Meta",
+  "卷积神经网络",
+  "Geoffrey Hinton",
+  "Yoshua Bengio"
+ ],
+ "19-hinton.md#0": [
+  "Geoffrey Hinton",
+  "Google",
+  "Alex Krizhevsky",
+  "Ilya Sutskever"
+ ],
+ "20-sutskever.md#0": [
+  "Ilya Sutskever",
+  "OpenAI",
+  "GPT 系列",
+  "AlexNet",
+  "Safe Superintelligence"
+ ],
+ "21-alexnet.md#0": [
+  "AlexNet",
+  "ImageNet",
+  "Alex Krizhevsky",
+  "Ilya Sutskever",
+  "Geoffrey Hinton",
+  "深度卷积网络"
+ ],
+ "22-ragas.md#0": [
+  "RAGAS",
+  "向量数据库"
+ ],
+ "23-langchain.md#0": [
+  "LangChain",
+  "Harrison Chase"
+ ],
+ "24-llamaindex.md#0": [
+  "LlamaIndex",
+  "Jerry Liu"
+ ],
+ "25-vector-db.md#0": [
+  "向量数据库",
+  "Pinecone",
+  "Milvus",
+  "Chroma",
+  "Zilliz"
+ ],
+ "26-chroma.md#0": [
+  "Chroma",
+  "向量数据库"
+ ],
+ "27-embedding-models.md#0": [
+  "嵌入模型",
+  "OpenAI",
+  "text-embedding",
+  "BGE",
+  "北京智源研究院 BAAI"
+ ],
+ "28-bge.md#0": [
+  "BGE",
+  "BAAI",
+  "BGE-reranker",
+  "BM25"
+ ],
+ "29-finetune-lora.md#0": [
+  "LoRA",
+  "Edward Hu",
+  "微软",
+  "LLaMA"
+ ],
+ "30-quantization.md#0": [
+  "GPTQ",
+  "AWQ",
+  "QLoRA",
+  "LoRA",
+  "INT8",
+  "INT4"
+ ]
+}
