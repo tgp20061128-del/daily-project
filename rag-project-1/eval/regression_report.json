@@ -1,0 +1,8 @@
+{
+  "qa100_bm25_hit1": "68/100",
+  "qa100_bm25_hit3": "77/100",
+  "multihop_fusion_top3": "12/18",
+  "multihop_fusion_top5": "16/18",
+  "corpus_docs": 30,
+  "chunks": 99
+}
