@@ -3,6 +3,12 @@
   "qa100_bm25_hit3": "77/100",
   "multihop_fusion_top3": "12/18",
   "multihop_fusion_top5": "16/18",
+  "default_pinned_gated_qa100_hit1": "68/100",
+  "default_pinned_gated_qa100_hit5": "79/100",
+  "default_pinned_gated_multihop_top5": "16/18",
+  "default_pinned_gated_no_answer_refused": "17/20",
+  "entity_cache_chunks": "99/99",
+  "distinct_entities": 185,
   "corpus_docs": 30,
   "chunks": 99
 }

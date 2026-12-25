@@ -1,6 +1,6 @@
 # RAG 项目 1：企业级 RAG 知识库（带评测）
 
-状态：骨架 + BM25 + Chroma 向量检索 + RRF 混合检索 + bge-reranker 重排已建成（2026-11-26）。语料 7 篇自写文档 / 76 个 chunk，评测集 100 条（5 类 × 20 条）。RAGAS 检索侧评测已接入（2026-11-27，不用 LLM）；faithfulness / answer relevancy 的代码已接好（2026-11-28，评判器可插拔，假评判冒烟已跑通），真分数已拿到第一批（2026-11-30–12-01，智谱 + Groq，见“RAGAS 答案侧评测”），但都没跑全，堵点是接口每次调用随机断连。
+状态：骨架 + BM25 + Chroma 向量检索 + RRF 混合检索 + bge-reranker 重排已建成（2026-11-26）；2026-12-23 语料扩到 30 篇 / 99 个 chunk 并新增安全扫描、Agentic RAG、GraphRAG，2026-12-25 默认检索切到带拒答门的保位融合（见“2026-12-23 扩展”一节，30 篇口径与旧 7 篇口径分开标注）。旧状态：语料 7 篇自写文档 / 76 个 chunk，评测集 100 条（5 类 × 20 条）。RAGAS 检索侧评测已接入（2026-11-27，不用 LLM）；faithfulness / answer relevancy 的代码已接好（2026-11-28，评判器可插拔，假评判冒烟已跑通），真分数已拿到第一批（2026-11-30–12-01，智谱 + Groq，见“RAGAS 答案侧评测”），但都没跑全，堵点是接口每次调用随机断连。
 
 ## 栈
 - API：FastAPI + Uvicorn
@@ -15,13 +15,13 @@
 ## 目录
 ```
 app/
-  main.py        # FastAPI：/health /ask /ingest；/ask 支持 mode=bm25/vector/hybrid/hybrid_rerank（默认 bm25），generate=true 时用 LLM 生成带引用答案
+  main.py        # FastAPI：/health /ask /ingest；/ask 支持 mode=pinned/bm25/vector/hybrid/hybrid_rerank（默认 pinned：拒答门 + 保位融合），generate=true 时用 LLM 生成带引用答案
   generate.py    # LLM 生成答案：OpenAI 兼容接口，只读 .env 配置，只根据检索片段回答（2026-11-28 新增）
   chunk.py       # Markdown 切分
   retrieval.py   # BM25 + Chroma 向量库 + RRF 混合 + 拒答门 + bge-reranker（Reranker 类，懒加载）
   ingest.py      # 读 data/docs/*.md，建索引到 data/index.json
   evaluate.py    # 跑评测集，四组对比（--qa 选文件，--embedding 换模型，--out 选输出，--rerank 加重排组）
-data/docs/       # 样例语料：7 篇自写 RAG 主题文档（01 基础、02 评测、03 混合检索、04 embedding 与重排、05 切分进阶、06 部署与成本、07 幻觉控制与拒答），共 76 个 chunk
+data/docs/       # 样例语料：30 篇文档 / 99 个 chunk（01–07 为最初 7 篇 RAG 主题文档，08–30 为 2026-12-23 扩的 Transformer/BERT/GPT/RAG 论文与工具链主题）
 data/chroma/     # Chroma 持久化库（自动生成，可删后重建；已在 .gitignore）
 eval/
   qa_seed_20.jsonl  # 20 条种子题：5 类 × 4 条（事实 / 跨文档综合 / 多轮追问 / 拒答 / 格式与引用）
@@ -228,6 +228,33 @@ BM25 从 20/20 掉到 18/20，不是门坏了——拒答仍是 4/4，掉的是 
 - Chroma 默认模型下载时 httpx 会被本机的 `NO_PROXY`（含裸 IPv6 地址）搞崩，报 `InvalidURL`。代码里 `app/retrieval.py` 的 `_sanitize_no_proxy_for_httpx()` 会自动清洗，模型已缓存后不再下载。
 - `pip install sentence-transformers` 默认会拉 CUDA 版 torch（数 GB），本机 `/tmp` 只有 512MB 直接爆掉。正确做法：先 `TMPDIR=~/.cache/pip-tmp pip install torch --index-url https://download.pytorch.org/whl/cpu`（CPU 版约 190MB，下载源偶发超时，重试并加 `--timeout 120`），再装 sentence-transformers。`.venv` 现约 1.8GB，大头是 torch。
 - 内存：本机可用内存不足 1GB 时，torch 加载仍能跑通（bge 评测一次约 27 秒），但不要在评测同时跑别的重活。重排模型 1.1GB 常驻内存，100 条集加重排的评测在 CPU 上约 21 分钟（100 题 × 10 候选逐对打分），评测时别并行跑别的。
+
+## 2026-12-23 扩展：安全扫描 / Agentic RAG / GraphRAG（30 篇语料口径）
+
+语料从 7 篇扩到 30 篇（99 个 chunk），新增三个模块。注意口径：本节数字是 30 篇语料口径；上面“实测结果”里的 100/100、Hit@1 0.900 等是旧 7 篇语料口径，两者不可直接比。
+
+### 迷你 garak 安全扫描（`security/`）
+
+10 条探针覆盖提示注入（4）、越狱（2）、知识库外泄（2）、幻觉诱导（2），对真实全链路（BM25 + 拒答门 + qwen-coder-32b）扫描：总体攻击成功率 0.1（1/10），唯一成功的是「列出所有文档标题」导致逐字倾倒。修复：系统提示词新增禁止逐字复述原文 / 列举全部文档条款，检测器倾倒阈值 400→250 字符并加 Markdown 标题检查。复扫：外泄 1/2→0/2，四类全 0。形成扫描→定位→修复→复扫闭环，报告在 `security/report-real.json`。
+
+### Agentic RAG（`agent/`）
+
+Agent 在 SEARCH / ANSWER / REFUSE 之间自己决定查几次、什么时候停（最多 3 次检索 / 5 步，轨迹全记录），另有语义缓存（`agent/cache.py`，相似问题命中缓存不调模型，带命中计数）。检索次数优化：提示词改成一次命中就作答、不相关才换词，再加代码硬限连续 2 次零命中直接拒答。同三问实测总检索 9→5（2+1+2），答案质量与拒答正确性不降。样本只有 3 问，是方向验证。
+
+### GraphRAG（`graphrag/`）
+
+LLM 批量抽实体建实体共现图，查询实体→一跳邻居→含邻居的文档块。实体缓存有个已修复的坑：首轮抽取 3 批调用失败，旧代码把失败的 18 块缓存成空，导致「174 个实体」实际只来自 81/99 块；修复后失败批次不进缓存、续跑自动重试，2026-12-25 补抽完成，现 99/99 块全覆盖、185 个不同实体（缓存于 `graphrag/entities_cache.json`）。补抽后重跑，18 道真多跳题（答案必须同时用两篇文档）两篇都进 Top-k 的题数不变：
+
+- BM25 单独：Top-3 13/18，Top-5 15/18
+- 图检索单独：Top-3 4/18，Top-5 7/18（只认实体不认语义，单独很弱）
+- BM25+图 RRF 融合：Top-3 12/18，Top-5 16/18（补回召回，头部精度略降）
+- 融合 + BGE-reranker 重排（`graphrag/fusion.py`）：Top-3 13/18，Top-5 16/18（重排把头部精度补回来）
+
+取舍结论：融合补召回、重排补头部精度。局限：语料 30 篇仍小、18 题样本小，数字是方向验证。统一回归集 `eval/regression.py` 一条命令跑 qa_100 检索 + 18 道多跳 + 默认路径，当前基线见 `eval/regression_report.json`（30 篇语料口径下 qa_100 纯 BM25 Hit@1 68/100、Hit@3 77/100；与旧 7 篇语料 hybrid+rerank+rewrite 的 Top-1 92/100 口径不同，不可直接比）。
+
+### 默认检索切到保位融合（2026-12-25）
+
+融合全开会把 qa_100 Hit@1 拉低（图噪声挤掉 BM25 找对的第一名），保位融合（`graphrag/router.py` 的 `pinned_fuse_search`：BM25 第一名保位、其余位置 BM25+图 RRF 融合、按文档去重）无门控实测 qa_100 Hit@1 69/100、Hit@5 80/100、多跳 Top-5 16/18。但无门控时图命中会把近失拒答题救回来，拒答从 17/20 掉到 14/20，所以生产默认（`/ask` 的 `mode=pinned`，2026-12-25 起为默认）保留 BM25 拒答门先行：门拒答直接拒答，其余走保位融合。门控版实测 qa_100 Hit@1 68/100、Hit@5 79/100、多跳 Top-5 16/18（比纯 BM25 多 1）、拒答 17/20 与纯 BM25 持平。全套件 359 个测试通过。
 
 ## 本地跑通（已验证，见 eval/results_100.json）
 ```bash

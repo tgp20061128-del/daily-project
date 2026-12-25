@@ -135,12 +135,6 @@
   "bge小型版",
   "MiniLM"
  ],
- "04-embedding-rerank.md#5": [],
- "04-embedding-rerank.md#6": [],
- "04-embedding-rerank.md#7": [],
- "04-embedding-rerank.md#8": [],
- "04-embedding-rerank.md#9": [],
- "04-embedding-rerank.md#10": [],
  "04-embedding-rerank.md#11": [
   "样例系统",
   "重排"
@@ -194,12 +188,6 @@
   "结构切分",
   "标题元数据"
  ],
- "05-chunking-advanced.md#7": [],
- "05-chunking-advanced.md#8": [],
- "05-chunking-advanced.md#9": [],
- "05-chunking-advanced.md#10": [],
- "05-chunking-advanced.md#11": [],
- "05-chunking-advanced.md#12": [],
  "05-chunking-advanced.md#13": [],
  "06-deployment-cost.md#0": [
   "RAG",
@@ -260,12 +248,6 @@
   "监控看板",
   "告警"
  ],
- "06-deployment-cost.md#11": [],
- "06-deployment-cost.md#12": [],
- "07-hallucination-refusal.md#0": [],
- "07-hallucination-refusal.md#1": [],
- "07-hallucination-refusal.md#2": [],
- "07-hallucination-refusal.md#3": [],
  "07-hallucination-refusal.md#4": [
   "样例系统",
   "相似度",
@@ -444,5 +426,75 @@
   "LoRA",
   "INT8",
   "INT4"
+ ],
+ "04-embedding-rerank.md#5": [
+  "bge",
+  "MiniLM",
+  "bge-small",
+  "bge-base",
+  "bge-large"
+ ],
+ "04-embedding-rerank.md#6": [
+  "bge-large",
+  "bge-small",
+  "MiniLM"
+ ],
+ "04-embedding-rerank.md#7": [
+  "双塔结构",
+  "交叉编码器",
+  "单塔结构",
+  "Embedding模型"
+ ],
+ "04-embedding-rerank.md#8": [
+  "bge-reranker-base",
+  "注意力机制"
+ ],
+ "04-embedding-rerank.md#9": [
+  "交叉编码器",
+  "向量分数",
+  "批量打分"
+ ],
+ "04-embedding-rerank.md#10": [
+  "重排模型"
+ ],
+ "05-chunking-advanced.md#7": [
+  "样例系统"
+ ],
+ "05-chunking-advanced.md#8": [
+  "样例系统"
+ ],
+ "05-chunking-advanced.md#9": [
+  "样例库",
+  "样例系统",
+  "规则分类"
+ ],
+ "05-chunking-advanced.md#10": [
+  "样例库"
+ ],
+ "05-chunking-advanced.md#11": [],
+ "05-chunking-advanced.md#12": [
+  "样例系统"
+ ],
+ "06-deployment-cost.md#11": [
+  "样例系统"
+ ],
+ "06-deployment-cost.md#12": [
+  "样例系统",
+  "灰度发布",
+  "索引"
+ ],
+ "07-hallucination-refusal.md#0": [
+  "RAG"
+ ],
+ "07-hallucination-refusal.md#1": [
+  "检索增强生成",
+  "模型"
+ ],
+ "07-hallucination-refusal.md#2": [
+  "阈值法"
+ ],
+ "07-hallucination-refusal.md#3": [
+  "置信度法",
+  "模型"
  ]
 }
